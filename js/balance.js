@@ -62,13 +62,26 @@ export const BALANCE = {
     coreValues: CORE_VALUES,
     hitStop: 0.12,
     shake: 18,
-    flash: 0.55
+    flash: 0.55,
+    // Núltima onda: si en las 3 primeras se mataron >= N núcleos, se dispara una doble.
+    supernovaThreshold: 6
   },
   spawn: {
     // Aparición progresiva: de un núcleo lento a varios rápidos a lo largo de la run.
     startInterval: 2.2,
     minInterval: 0.35,
-    rampSeconds: 180
+    rampSeconds: 180,
+    // Tope de núcleos simultáneos en pantalla: 85 % de las celdas del tablero.
+    maxActiveRatio: 0.85
+  },
+  greenCore: {
+    // Núcleo verde: aparece en el climax y expande el tablero al ser golpeado.
+    appearSeconds: 2.3,
+    respawnPattern: [20, 30, 25, 45],
+    climaxRatio: 0.75,
+    voltageBonus: 8,
+    comboBonus: 2,
+    value: 40
   },
   whiteCore: {
     minCombo: 5,

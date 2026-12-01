@@ -416,6 +416,7 @@ export class Renderer {
     if (core === 'crono') return { color: '#cc00ff', rgb: '204,0,255' };
     if (core === 'nova') return { color: '#ffcc00', rgb: '255,204,0' };
     if (core === 'white') return { color: '#ffffff', rgb: '255,255,255' };
+    if (core === 'green') return { color: '#00ff66', rgb: '0,255,102' };
     if (core === 'boss') {
       const boss = this.game.boss;
       const color = boss && boss.color ? boss.color : '#ff6a00';
@@ -551,6 +552,19 @@ export class Renderer {
       ctx.beginPath();
       ctx.moveTo(0, -r * 0.22); ctx.lineTo(r * 0.22, 0);
       ctx.lineTo(0, r * 0.22); ctx.lineTo(-r * 0.22, 0);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (hole.core === 'green') {
+      // Núcleo verde: expansión del tablero; forma de triángulo creciente = activación.
+      ctx.lineWidth = Math.max(2, r * 0.08);
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) * 2 / 3 + Math.PI / 2;
+        const rad = r * (0.3 + 0.15 * t);
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
       ctx.closePath();
       ctx.stroke();
     } else if (hole.core === 'boss') {
@@ -709,6 +723,14 @@ export class Renderer {
           ctx.stroke();
         }
       }
+    } else if (core === 'green') {
+      // Triángulo creciente = núcleo verde (expansión del tablero)
+      ctx.beginPath();
+      ctx.moveTo(0, -size * 0.45);
+      ctx.lineTo(size * 0.42, size * 0.34);
+      ctx.lineTo(-size * 0.42, size * 0.34);
+      ctx.closePath();
+      ctx.fill();
     } else {
       // Triángulo = núcleo estándar
       ctx.beginPath();
@@ -723,7 +745,7 @@ export class Renderer {
 
   drawHit(ctx, r, hole) {
     const t = Math.min(hole.timer / 0.25, 1);
-    const color = hole.core === 'bomb' ? '#ff0033' : hole.core === 'crono' ? '#cc00ff' : '#00f3ff';
+    const color = hole.core === 'bomb' ? '#ff0033' : hole.core === 'crono' ? '#cc00ff' : hole.core === 'green' ? '#00ff66' : '#00f3ff';
     // Explosión hacia fuera
     const er = r * (0.5 + 1.5 * t);
     ctx.strokeStyle = color;

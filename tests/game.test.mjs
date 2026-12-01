@@ -471,14 +471,16 @@ test('Dejar escapar un rojo cuesta 10 de voltaje pero no rompe el combo', () => 
   near(g.voltage, 40);
 });
 
-test('Aegis absorbe el primer núcleo rojo sin castigo', () => {
+test('Golpear un núcleo rojo con Aegis: solo baja el multiplicador y rellena la barra', () => {
   const g = start(makeGame(), { hammer: 'aegis' });
   g.score.combo = 3;
   g.voltage = 50;
+  g.voltageTier = 3;
   g.handlePointerHole(active(g.holes[0], CoreType.BOMB));
-  assert.equal(g.score.combo, 3);
-  near(g.voltage, 50);
-  assert.equal(g.bombIgnoresLeft, 0);
+  assert.equal(g.score.combo, 2, 'el golpe de rojo baja el multiplicador en 1');
+  assert.equal(g.voltageTier, 2, 'la barra se rellena para reflejar el nivel anterior');
+  assert.ok(g.voltage > 0, 'la barra rellena con margen');
+  assert.equal(g.redTapped, 1, 'el golpe de rojo se registra como castigo de red');
 });
 
 test('Umbral de arrastre centralizado en ~60 px', () => {

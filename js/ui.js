@@ -223,6 +223,7 @@ export class UI {
     this.lastBossAnnounced = false;
     this.lastBarLabel = '';
     this.lastFeedbackAnnounced = { jackpot: false, clutch: false, invert: false, nightmare: false };
+    this.voltageBarRef = null; // barra de voltaje con interpolación (lerp) para animación fluida
 
     this.screens = {
       launcher: document.getElementById('screen-launcher'),
@@ -522,6 +523,66 @@ export class UI {
     this.lastAnnouncement = text;
     this.live.textContent = '';
     requestAnimationFrame(() => { this.live.textContent = text; });
+  }
+
+  // ---------- Vibración de interfaz (feedback visual del UI) ----------
+  // Animación de vibración (Web Animations API) sobre el contenedor raíz del juego:
+  // mueve sutilmente / sacude / pulsa la interfaz para dar feedback al usuario.
+  vibrate(pattern = 'soft', target = null) {
+    const el = target || (typeof document !== 'undefined' ? document.getElementById('app') : null);
+    if (!el || typeof el.animate !== 'function') return;
+    const presets = {
+      soft: [
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' },
+        { transform: 'translate(0, 0.35px)' }
+      ],
+      impact: [
+        { transform: 'translate(0, 0) rotate(0deg)' },
+        { transform: 'translate(-2px, 0) rotate(-0.7deg)' },
+        { transform: 'translate(2px, 0) rotate(0.7deg)' },
+        { transform: 'translate(-2px, 0) rotate(-0.7deg)' },
+        { transform: 'translate(2px, 0) rotate(0.7deg)' },
+        { transform: 'translate(-2px, 0) rotate(-0.7deg)' },
+        { transform: 'translate(0, 0) rotate(0deg)' }
+      ],
+      success: [
+        { transform: 'scale(1.005) translate(0, -2px)' },
+        { transform: 'scale(0.995) translate(0, 2px)' },
+        { transform: 'scale(1.005) translate(0, -2px)' }
+      ],
+      critical: [
+        { transform: 'translate(0, -7px) rotate(0.9deg)' },
+        { transform: 'translate(4px, -5px) rotate(0.9deg)' },
+        { transform: 'translate(-4px, 5px) rotate(-0.9deg)' },
+        { transform: 'translate(0, -7px) rotate(0.9deg)' }
+      ]
+    };
+    const frames = presets[pattern] || presets.soft;
+    const duration = pattern === 'critical' ? 220 : pattern === 'impact' ? 180 : pattern === 'success' ? 200 : 140;
+    const animation = el.animate(frames, { duration, easing: 'ease-in-out', iterations: 1, fill: 'none' });
+    return animation;
+  }
+
+  feedbackVibrate(pattern = 'soft', target = null) { return this.vibrate(pattern, target); }
+
+  vibrateElement(el, pattern = 'soft') {
+    if (!el || typeof el.animate !== 'function') return;
+    const presets = {
+      soft: [{ transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' }, { transform: 'translate(0, 0.35px)' }],
+      impact: [{ transform: 'translate(0, 0) rotate(0deg)' }, { transform: 'translate(-2px, 0) rotate(-0.7deg)' }, { transform: 'translate(0, 0) rotate(0deg)' }],
+      success: [{ transform: 'scale(1.005)' }, { transform: 'scale(0.995)' }, { transform: 'scale(1.005)' }],
+      critical: [{ transform: 'translate(0, -7px) rotate(0.9deg)' }, { transform: 'translate(0, -7px) rotate(0.9deg)' }]
+    };
+    const frames = presets[pattern] || presets.soft;
+    return el.animate(frames, { duration: pattern === 'critical' ? 220 : pattern === 'impact' ? 180 : pattern === 'success' ? 200 : 140, easing: 'ease-in-out', iterations: 1, fill: 'none' });
   }
 
   // Tab queda dentro del diálogo; Escape lo gestiona el handler global.
@@ -877,71 +938,11 @@ export class UI {
         chips.appendChild(el);
       });
     }
-    const boards = document.getElementById('prep-boards');
-    if (boards) {
-      boards.innerHTML = '';
-      BOARDS.forEach(b => {
-        const el = document.createElement('div');
-        el.className = 'prep-chip';
-        el.dataset.board = b.id;
-        const unlocked = this.isBoardUnlocked(b.id);
-        el.textContent = unlocked ? b.label : `🔒 ${b.label}`;
-        el.title = b.unlockCost
-          ? `Coste ${b.unlockCost.toLocaleString('es-ES')} CR · desbloquea comprando créditos`
-          : 'Tablero inicial';
-        el.tabIndex = 0;
-        el.setAttribute('role', 'radio');
-        el.setAttribute('aria-label', `Tablero ${b.label}. ${el.title}`);
-        boards.appendChild(el);
-        if (!unlocked) {
-          const buy = document.createElement('button');
-          buy.type = 'button';
-          buy.className = 'btn btn-secondary prep-buy';
-          buy.textContent = `COMPRAR · ${b.unlockCost.toLocaleString('es-ES')} CR`;
-          buy.addEventListener('click', () => this.buyBoard(b.id));
-          el.appendChild(buy);
-        }
-      });
-    }
   }
 
   bestScoreAll() {
     const byBoard = Object.values(this.progress.bestScoreByBoard || {}).map(n => Number(n) || 0);
     return Math.max(Number(this.progress.bestScore) || 0, 0, ...byBoard);
-  }
-
-  isBoardUnlocked(id) {
-    const def = boardById(id);
-    const cost = Number(def.unlockCost) || 0;
-    if (cost <= 0) return true; // Tablero inicial gratuito.
-    return (Number(this.game.credits) || 0) >= cost;
-  }
-
-  selectBoard(id, silent = false) {
-    const def = boardById(id);
-    if (!this.isBoardUnlocked(def.id)) {
-      if (!silent) this.showToast(`${def.label} BLOQUEADO · ${def.unlockCost.toLocaleString('es-ES')} CR`);
-      return;
-    }
-    this.selectedBoard = def.id;
-    this.progress.boardId = def.id;
-    this.writeProgress(false);
-    this.renderPrep();
-  }
-
-  buyBoard(id) {
-    const def = boardById(id);
-    const cost = Number(def.unlockCost) || 0;
-    const credits = Number(this.game.credits) || 0;
-    if (cost <= 0) { this.selectBoard(id, true); return true; }
-    if (credits < cost) { this.showToast('Créditos insuficientes'); return false; }
-    this.game.credits = credits - cost;
-    this.progress.ownedBoards = this.progress.ownedBoards || [];
-    if (!this.progress.ownedBoards.includes(def.id)) this.progress.ownedBoards.push(def.id);
-    this.writeProgress(false);
-    this.renderPrep();
-    this.showToast(`${def.label} DESBLOQUEADO · −${cost.toLocaleString('es-ES')} CR`);
-    return true;
   }
 
   isCursorUnlocked(cursor) {
@@ -1083,7 +1084,6 @@ export class UI {
     delegate('upgrade-abilities', 'ability', id => this.buyAbility(id));
     delegate('upgrade-cursors', 'cursor', id => this.buyCursorSkill(id));
     delegate('upgrade-chips-extra', 'chip', id => this.buyChipExtra(id));
-    delegate('prep-boards', 'board', id => this.selectBoard(id));
 
     // Cursores
     document.querySelectorAll('#prep-hammers .prep-chip').forEach(el => {
@@ -1096,7 +1096,7 @@ export class UI {
     });
 
     // Teclado: las opciones de carga son controles, no simples texto
-    document.querySelectorAll('#prep-hammers .prep-chip, #prep-chips .prep-chip, #prep-boards .prep-chip').forEach(el => {
+    document.querySelectorAll('#prep-hammers .prep-chip, #prep-chips .prep-chip').forEach(el => {
       el.setAttribute('tabindex', '0');
       if (el.dataset.hammer || el.dataset.board) el.setAttribute('role', 'radio');
       if (el.dataset.chip) {
@@ -1643,28 +1643,7 @@ export class UI {
   }
 
   renderPrep() {
-    if (!this.isBoardUnlocked(this.selectedBoard)) this.selectedBoard = '3x3';
-    document.querySelectorAll('#prep-boards .prep-chip').forEach(el => {
-      const unlocked = this.isBoardUnlocked(el.dataset.board);
-      const selected = el.dataset.board === this.selectedBoard;
-      el.classList.toggle('locked', !unlocked);
-      el.classList.toggle('selected', selected);
-      el.setAttribute('aria-checked', selected ? 'true' : 'false');
-      el.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
-      const def = boardById(el.dataset.board);
-      el.textContent = unlocked ? def.label : `🔒 ${def.label}`;
-      el.title = def.unlockCost
-        ? `Coste ${def.unlockCost.toLocaleString('es-ES')} CR · desbloquea comprando créditos`
-        : 'Tablero inicial';
-      if (!unlocked) {
-        const buy = document.createElement('button');
-        buy.type = 'button';
-        buy.className = 'btn btn-secondary prep-buy';
-        buy.textContent = `COMPRAR · ${def.unlockCost.toLocaleString('es-ES')} CR`;
-        buy.addEventListener('click', () => this.buyBoard(def.id));
-        el.appendChild(buy);
-      }
-    });
+    // El tablero ya no se elige manualmente: arranca en 3×3 y el NÚCLEO VERDE lo expande.
     const sector = this.progress.sector || 1;
     const asc = this.progress.ascension || 0;
     document.getElementById('prep-sector').textContent = `SECTOR ${sector}${asc ? ` · ASCENSIÓN ${asc}` : ''}`;
@@ -3196,7 +3175,11 @@ export class UI {
     if (bar) {
       const rounded = Math.max(0, Math.min(100, Math.round(g.voltage)));
       const low = Math.round(BALANCE.voltage.max * BALANCE.voltage.emptyRefill);
-      bar.style.width = `${Math.max(0, Math.min(100, g.voltage))}%`;
+      // La barra de voltaje se interpola (lerp) para que el descenso/llenado sea fluido.
+      const barTarget = Math.max(0, Math.min(100, g.voltage));
+      if (this.voltageBarRef == null) this.voltageBarRef = barTarget;
+      this.voltageBarRef += (barTarget - this.voltageBarRef) * Math.min(1, Math.max(0, dt || 0) * 12);
+      bar.style.width = `${Math.max(0, Math.min(100, this.voltageBarRef))}%`;
       bar.classList.toggle('overdrive', !!g.nightmare);
       bar.classList.toggle('voltage-high', g.voltage >= 80);
       bar.classList.toggle('voltage-frozen', g.voltageFrozen > 0);
@@ -3263,10 +3246,12 @@ export class UI {
     if (this.lastTierAnnounced != null && g.voltageTier !== this.lastTierAnnounced) {
       const sube = g.voltageTier > this.lastTierAnnounced;
       this.announce(`Voltaje ×${g.voltageTier} · ${sube ? 'ascendido' : 'degradado'}`);
+      this.vibrate(sube ? 'success' : 'impact');
     }
     this.lastTierAnnounced = g.voltageTier;
     if (bossActive !== this.lastBossAnnounced) {
       this.announce(bossActive ? `Jefe: ${g.boss.name}` : 'Jefe derrotado');
+      this.vibrate(bossActive ? 'critical' : 'success');
     }
     this.lastBossAnnounced = bossActive;
 
@@ -3286,6 +3271,7 @@ export class UI {
     Object.keys(feedback).forEach((key) => {
       if (feedback[key] === this.lastFeedbackAnnounced[key]) return;
       this.announce(`${feedbackNames[key]} ${feedback[key] ? 'activado' : 'finalizado'}`);
+      this.vibrate(feedback[key] ? 'critical' : 'impact');
       this.lastFeedbackAnnounced[key] = feedback[key];
     });
   }

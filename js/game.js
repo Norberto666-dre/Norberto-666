@@ -8,7 +8,7 @@ export const HOLE_COUNT = 9;
 export const HoleState = { EMPTY: 0, TELEGRAPH: 1, ACTIVE: 2, HIT: 3, ESCAPED: 4 };
 export const CoreType = {
   STANDARD: 'standard', BOMB: 'bomb', CRONO: 'crono', NOVA: 'nova',
-  WHITE: 'white', BOSS: 'boss'
+  WHITE: 'white', BOSS: 'boss', GREEN: 'green'
 };
 
 export const SCREEN = {
@@ -488,6 +488,14 @@ export class Game {
 
     this.spawnTimer = 0;
     this.spawnInterval = BALANCE.spawn.startInterval;
+    this.spawnedCores = 0; // núcleos activos actualmente en tablero (para tope 85 %)
+
+    // Núcleo verde (expansión del tablero).
+    this.greenCoreActive = false;
+    this.greenCoreHole = -1;
+    this.greenCoreTimer = 0;
+    this.greenCoreNextAt = this.elapsed + BALANCE.greenCore.respawnPattern[0];
+    this.greenCoreRespawnCount = 0;
 
     this.sessionHits = 0;
     this.sessionMisses = 0;
@@ -500,6 +508,7 @@ export class Game {
     this.links = [];
     this.linkSeq = 0;
     this.novaWaves = [];
+    this.novaWavesCleared = 0;
     this.novaDetonations = 0;
     this.novaCoresCleared = 0;
     this.novaPoints = 0;
@@ -616,6 +625,36 @@ export class Game {
     if (this.canvasWidth) this.setCanvasSize(this.canvasWidth, this.canvasHeight, this.renderer.board);
   }
 
+  // El núcleo verde expande el tablero: añade una columna vacía y reposiciona los hoyos.
+  expandBoard() {
+    const cols = this.cols;
+    const rows = this.rows;
+    const newCols = cols + 1;
+    const newHoles = Array.from({ length: newCols * rows }, (_, i) => new Hole(i));
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const oldIdx = r * cols + c;
+        const old = this.holes[oldIdx];
+        const nh = newHoles[r * newCols + c];
+        nh.state = old.state;
+        nh.core = old.core;
+        nh.timer = old.timer;
+        nh.lifetime = old.lifetime;
+        nh.telegraphTime = old.telegraphTime;
+        nh.spawnTime = old.spawnTime;
+        nh.linkId = old.linkId;
+        nh.trapped = old.trapped;
+        nh.trapTimer = old.trapTimer;
+        nh.dragX = old.dragX;
+        nh.dragY = old.dragY;
+      }
+    }
+    this.holes = newHoles;
+    this.cols = newCols;
+    this.rows = rows;
+    if (this.canvasWidth) this.setCanvasSize(this.canvasWidth, this.canvasHeight, this.renderer.board);
+  }
+
   centerIndex() { return Math.floor(this.rows / 2) * this.cols + Math.floor(this.cols / 2); }
 
   setCanvasSize(width, height, board = null) {
@@ -700,6 +739,7 @@ export class Game {
     this.sessionHits = 0;
     this.sessionMisses = 0;
     this.novaWaves = [];
+    this.novaWavesCleared = 0;
     this.novaDetonations = 0;
     this.novaCoresCleared = 0;
     this.novaPoints = 0;
@@ -709,6 +749,13 @@ export class Game {
     this.clustersCleared = 0;
     this.holes.forEach(h => h.reset());
     this.director.reset();
+
+    // Núcleo verde (expansión del tablero) se reinicia por ciclo.
+    this.greenCoreActive = false;
+    this.greenCoreHole = -1;
+    this.greenCoreTimer = 0;
+    this.greenCoreNextAt = this.elapsed + BALANCE.greenCore.respawnPattern[0];
+    this.greenCoreRespawnCount = 0;
 
     this.resetModifiers();
     this.applyModifiers();
@@ -997,6 +1044,31 @@ export class Game {
 
       this.audio.setMusicIntensity(Math.min(1, this.score.combo / 20));
 
+      // Núcleo verde: solo en el climax, dura 2.3 s y al golpear expande el tablero.
+      if (!this.greenCoreActive && this.boss && !this.boss.defeated) {
+        // Durante el jefe el núcleo verde no aparece (clima controlado).
+      } else if (!this.greenCoreActive && this.elapsed >= this.greenCoreNextAt &&
+                 this.spawnProgress() >= BALANCE.greenCore.climaxRatio) {
+        const candidates = this.holes.filter(h => h.state === HoleState.EMPTY && h.core !== CoreType.BOSS);
+        if (candidates.length) {
+          const h = candidates[Math.floor((this.rng || Math.random) * candidates.length)];
+          h.spawn(CoreType.GREEN, BALANCE.greenCore.appearSeconds);
+          h.telegraphTime = 0.25;
+          this.greenCoreActive = true;
+          this.greenCoreHole = h.index;
+          this.greenCoreTimer = BALANCE.greenCore.appearSeconds;
+          this.spawnPopup(h.x, h.y - 24, 'NÚCLEO VERDE', '#00ff66');
+        }
+      }
+      if (this.greenCoreActive) {
+        this.greenCoreTimer -= effectiveDt;
+        if (this.greenCoreTimer <= 0) {
+          this.greenCoreActive = false;
+          this.greenCoreNextAt = this.elapsed + BALANCE.greenCore.respawnPattern[this.greenCoreRespawnCount % BALANCE.greenCore.respawnPattern.length];
+          this.greenCoreRespawnCount++;
+        }
+      }
+
       // Núcleo blanco neón: una vez por ciclo, cuando la partida lo merece.
       if (!this.daily && !this.whiteUsed && !this.boss &&
           (this.score.combo >= BALANCE.whiteCore.minCombo || this.voltage <= BALANCE.whiteCore.maxVoltage)) {
@@ -1120,6 +1192,10 @@ export class Game {
   }
 
   trySpawn() {
+    // Tope de saturación: los núcleos activos no superan el 85 % de las celdas.
+    const activeCores = this.holes.filter(h => h.state === HoleState.ACTIVE).length;
+    const maxActive = Math.max(1, Math.floor((this.cols * this.rows) * (BALANCE.spawn.maxActiveRatio ?? 0.85)));
+    if (activeCores >= maxActive) return;
     const empty = this.holes.filter(h =>
       h.state === HoleState.EMPTY &&
       !(this.boss && h.index === this.boss.holeIndex) &&
@@ -1333,6 +1409,21 @@ export class Game {
       navigator.vibrate(perfect ? 20 : 10);
     }
 
+    if (hole.core === CoreType.GREEN) {
+      // Núcleo verde: su golpe expande el tablero y premia voltaje/combo.
+      this.score.score += Math.round(BALANCE.greenCore.value * this.score.multiplier * this.voltageTier);
+      this.addVoltage(BALANCE.greenCore.voltageBonus * this.voltageMultiplier);
+      this.score.combo += BALANCE.greenCore.comboBonus;
+      this.score.multiplier = this.score.multiplierFor(this.score.combo);
+      this.greenCoreActive = false;
+      this.expandBoard();
+      this.triggerShake(8);
+      this.triggerFlash(0.3);
+      this.spawnParticles(hole.x, hole.y, '#00ff66', 20, { streak: true });
+      this.spawnPopup(hole.x, hole.y - 24, `+${BALANCE.greenCore.value} VERDE`, '#00ff66');
+      return;
+    }
+
     if (hole.core === CoreType.BOMB) {
       this.hitRedCore(hole, pan);
       return;
@@ -1412,22 +1503,15 @@ export class Game {
   }
 
   // Núcleos rojos: tocar castiga; arrastrar ≥60 px los purga y suma +1 V.
+  // El golpe sobre un rojo es SOLO: baja el multiplicador en 1 y la barra se rellena
+  // para reflejar el nivel anterior. No hay escudos ni acciones secundarias.
   hitRedCore(hole, pan = 0) {
-    if (this.bombIgnoresLeft > 0) {
-      this.bombIgnoresLeft--;
-      this.bombIgnoreUsed = true;
-      this.spawnPopup(hole.x, hole.y - 20, 'ESCUDO', '#ffcc00');
-      this.playCursorHit(true, pan);
-      this.triggerShake(4);
-      this.spawnParticles(hole.x, hole.y, '#ffcc00', 8);
-      return;
-    }
-    if (this.consumeComboShield(hole.x, hole.y)) return;
     this.redTapped++;
     const linked = !!hole.linkId;
     const penalty = linked ? BALANCE.voltage.red.tapComboLinked : BALANCE.voltage.red.tapCombo;
     this.score.reduceCombo(penalty);
     this.score.bombs++;
+    this.applyRedTapMultiplier();
     this.voltage = Math.max(0, this.voltage - BALANCE.voltage.red.tapPenalty);
     this.director.registerHit(false);
     this.audio.playBomb();
@@ -1436,6 +1520,22 @@ export class Game {
     this.triggerFlash(0.25);
     this.spawnPopup(hole.x, hole.y - 20, `-${penalty} COMBO · -${BALANCE.voltage.red.tapPenalty} V`, '#ff0033');
     this.spawnParticles(hole.x, hole.y, '#ff0033', 14);
+  }
+
+  // El golpe de rojo baja el multiplicador en 1 y la barra de voltaje se rellena
+  // para reflejar el nivel/peldaño anterior.
+  applyRedTapMultiplier() {
+    if (this.voltageTier <= 1) return;
+    const previousTier = this.voltageTier;
+    this.voltageTier = Math.max(1, this.voltageTier - 1);
+    this.run.tier = this.voltageTier;
+    this.voltage = BALANCE.voltage.max * BALANCE.voltage.tierRefill;
+    this.voltageArmed = true;
+    this.demoteFromTier = previousTier;
+    this.demoteFlash = BALANCE.voltage.demoteFlashSeconds;
+    this.triggerFlash(0.25);
+    this.triggerShake(8);
+    this.spawnPopupAtCenter(`ROJO · ×${this.voltageTier} · MARGEN ${BALANCE.voltage.max * BALANCE.voltage.tierRefill}`, '#ffcc00');
   }
 
   purgeRed(hole) {
@@ -1579,15 +1679,18 @@ export class Game {
     this.addVoltage(BALANCE.voltage.gain.nova * this.voltageMultiplier);
     if (this.boss && !this.boss.defeated) this.damageBoss(BALANCE.boss.hitPercent);
 
-    this.fireNovaWave({ origin, base, pan, radius, ring: 1 });
-    this.novaWaves.push(
-      { origin, base, pan, radius, ring: 2, timer: NOVA_WAVE_DELAY },
-      { origin, base, pan, radius, ring: 3, timer: NOVA_WAVE_DELAY * 2 }
-    );
+    const mk = (ring, pay, timer) => ({ origin, base: pay, pan, radius, ring, timer });
+    const cleared1 = this.fireNovaWave(mk(1, base, 0));
+    this.novaWavesCleared = cleared1;
+    this.novaWaves = [
+      mk(2, base, NOVA_WAVE_DELAY),
+      mk(3, base, NOVA_WAVE_DELAY * 2)
+    ];
     this.triggerHitStop(BALANCE.nova.hitStop);
   }
 
   // Una onda individual: limpia los núcleos vivos de toda la tabla y paga su valor.
+  // Si la onda no elimina ningún núcleo, no suma puntos (solo efecto visual/voltaje).
   fireNovaWave(wave) {
     let raw = 0;
     let cleared = 0;
@@ -1601,10 +1704,10 @@ export class Game {
       h.reset();
     });
     const points = Math.round(raw * wave.base);
-    this.score.score += points;
-    this.novaCoresCleared += cleared;
-    this.novaPoints += points;
     if (cleared > 0) {
+      this.score.score += points;
+      this.novaCoresCleared += cleared;
+      this.novaPoints += points;
       this.spawnPopup(wave.origin.x, wave.origin.y - 28 - (wave.ring - 1) * 26,
         `NOVA ${wave.ring}/3 +${points} · ${cleared} NÚCLEOS`, '#ffcc00');
     }
@@ -1619,10 +1722,12 @@ export class Game {
     this.triggerShake(BALANCE.nova.shake * punch);
     this.triggerFlash(BALANCE.nova.flash * punch);
     this.audio.playNova(wave.pan || 0);
+    return cleared;
   }
 
   // Las ondas se descuentan en tiempo real para que el ritmo de 0.8 s no dependa
-  // del hit-stop ni del time-scale de la cabina.
+  // del hit-stop ni del time-scale de la cabina. Acumula los núcleos limpiados para
+  // evaluar la Supernova (4ª onda doble) cuando se completa la tercera.
   updateNovaWaves(dt) {
     if (!this.novaWaves.length) return;
     const due = [];
@@ -1631,7 +1736,14 @@ export class Game {
       if (w.timer <= 0) { due.push(w); return false; }
       return true;
     });
-    due.sort((a, b) => a.ring - b.ring).forEach(w => this.fireNovaWave(w));
+    due.sort((a, b) => a.ring - b.ring).forEach(w => {
+      const cleared = this.fireNovaWave(w);
+      this.novaWavesCleared += cleared;
+      if (w.ring === 3 && this.novaWavesCleared >= BALANCE.nova.supernovaThreshold) {
+        const wave4 = { origin: w.origin, base: w.base * 2, pan: w.pan, radius: w.radius, ring: 4, timer: NOVA_WAVE_DELAY * 3 };
+        this.novaWaves.push(wave4);
+      }
+    });
   }
 
   addTapRipple(x, y) {
