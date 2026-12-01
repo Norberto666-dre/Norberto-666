@@ -125,7 +125,7 @@ test('PRNG diario y código compartible', () => {
   assert.deepEqual(ascensionRuleNames(2), ['DOBLE BOMBA', 'NÚCLEOS PARTIDOS']);
 });
 
-test('Tableros iniciales: 3×3, 4×3 y 5×4 con umbrales centralizados', () => {
+test('Escala de tableros: 3×3 … 9×7 sin coste (crece con el núcleo verde)', () => {
   assert.deepEqual(BOARDS.map(b => b.id), [
     '3x3', '4x3', '4x4', '5x4', '5x5', '6x5', '6x6', '7x6', '8x7', '9x7'
   ]);
@@ -133,9 +133,7 @@ test('Tableros iniciales: 3×3, 4×3 y 5×4 con umbrales centralizados', () => {
   assert.equal(boardById('4x4').cols * boardById('4x4').rows, 16);
   assert.equal(boardById('5x4').cols * boardById('5x4').rows, 20);
   assert.equal(boardById('9x7').cols * boardById('9x7').rows, 63);
-  assert.equal(boardById('4x3').unlockCost, 25000);
-  assert.equal(boardById('5x4').unlockCost, 100000);
-  assert.equal(boardById('9x7').unlockCost, 3000000);
+  assert.ok(BOARDS.every(b => b.unlockCost === undefined), 'los tableros ya no se compran');
   assert.equal(boardById('inexistente').id, '3x3');
 });
 
@@ -423,26 +421,93 @@ test('Nova limpia los 20 hoyos de 5×4 sin índice fuera de rango', () => {
   assert.equal(g.holes.filter(h => h.state === HoleState.ACTIVE).length, 0);
 });
 
-// ---------- Núcleos rojos: tap vs arrastre ----------
+// ---------- Núcleo verde: expansión del tablero ----------
 
-test('Tocar un núcleo rojo resta 1 combo y 8 de voltaje', () => {
+test('Núcleo verde: al golpearlo expande el tablero y paga bonus', () => {
+  const g = start(makeGame());
+  g.spawnTimer = 999;
+  g.holes.forEach(h => h.reset());
+  const before = g.holes.length;
+  const pts = g.score.score;
+  const h = active(g.holes[0], CoreType.GREEN);
+  g.handlePointerHole(h);
+  assert.equal(g.cols, 4);
+  assert.equal(g.rows, 3);
+  assert.equal(g.holes.length, before + 3);
+  assert.ok(g.score.score > pts, 'el verde paga puntos');
+  assert.equal(g.greenCoreActive, false);
+  assert.equal(g.boardId, '4x3');
+});
+
+test('Núcleo verde: conserva los clústeres al reindexar el tablero', () => {
+  const g = start(makeGame());
+  g.spawnTimer = 999;
+  g.holes.forEach(h => h.reset());
+  active(g.holes[4], CoreType.STANDARD, 7);
+  g.links = [{ id: 7, indices: [4, 5], timer: 1, trapped: false, done: false }];
+  active(g.holes[0], CoreType.GREEN);
+  g.handlePointerHole(g.holes[0]);
+  assert.equal(g.cols, 4);
+  const group = g.links.find(l => l.id === 7);
+  assert.deepEqual(group.indices, [5, 6]);
+});
+
+test('Núcleo verde: el tablero se detiene en 9×7', () => {
+  const g = makeGame();
+  g.setBoard('9x7');
+  assert.equal(g.expandBoard(), false);
+  assert.equal(g.cols, 9);
+  assert.equal(g.rows, 7);
+});
+
+test('Núcleo verde: la expansión sigue la escala oficial hasta 9×7', () => {
+  const g = makeGame();
+  g.setBoard('3x3');
+  const seq = [];
+  for (let i = 0; i < 20; i++) {
+    if (!g.expandBoard()) break;
+    seq.push(g.boardId);
+  }
+  assert.deepEqual(seq, [
+    '4x3', '4x4', '5x4', '5x5', '6x5', '6x6', '7x6', '8x7', '9x7'
+  ]);
+});
+
+test('Tope del 85 %: con 7 de 9 celdas activas no aparecen más núcleos', () => {
+  const g = start(makeGame());
+  g.holes.forEach(h => h.reset());
+  assert.equal(BALANCE.spawn.maxActiveRatio, 0.85);
+  assert.equal(g.maxActiveCores(), 7);
+  for (let i = 0; i < 7; i++) active(g.holes[i], CoreType.STANDARD);
+  g.trySpawn();
+  assert.equal(g.activeCoreCount(), 7);
+  assert.equal(g.holes.filter(h => h.state !== HoleState.EMPTY).length, 7);
+});
+
+test('Tocar un núcleo rojo baja el multiplicador de voltaje y rellena la barra', () => {
   const g = start(makeGame());
   g.score.combo = 4;
   g.voltage = 50;
+  g.voltageTier = 3;
   g.handlePointerHole(active(g.holes[0], CoreType.BOMB));
-  assert.equal(g.score.combo, 3);
-  near(g.voltage, 42);
+  assert.equal(g.voltageTier, 2, 'el multiplicador baja de ×3 a ×2');
+  assert.equal(g.score.combo, 4, 'el golpe de rojo no rompe el combo');
+  near(g.voltage, BALANCE.voltage.max * BALANCE.voltage.tierRefill, 0.001);
   assert.equal(g.score.bombs, 1);
+  assert.equal(g.redTapped, 1);
 });
 
-test('Tocar un rojo enlazado resta 2 de combo', () => {
+test('Tocar un rojo enlazado en ×1 aplica la penalización mínima de voltaje', () => {
   const g = start(makeGame());
   g.score.combo = 5;
+  g.voltage = 50;
+  g.voltageTier = 1;
   g.links = [{ id: 7, indices: [0, 1], timer: 1, trapped: false, done: false }];
   active(g.holes[0], CoreType.BOMB, 7);
   active(g.holes[1], CoreType.BOMB, 7);
   g.handlePointerHole(g.holes[0]);
-  assert.equal(g.score.combo, 3);
+  assert.equal(g.score.combo, 5, 'el combo no se toca');
+  near(g.voltage, 50 - BALANCE.voltage.red.tapPenalty);
 });
 
 test('Purgar arrastrando suma +1 V y limpia también el rojo enlazado', () => {
@@ -471,16 +536,31 @@ test('Dejar escapar un rojo cuesta 10 de voltaje pero no rompe el combo', () => 
   near(g.voltage, 40);
 });
 
-test('Golpear un núcleo rojo con Aegis: solo baja el multiplicador y rellena la barra', () => {
+test('Golpear un núcleo rojo con Aegis ya no lo absorbe: solo baja el multiplicador', () => {
   const g = start(makeGame(), { hammer: 'aegis' });
   g.score.combo = 3;
   g.voltage = 50;
   g.voltageTier = 3;
   g.handlePointerHole(active(g.holes[0], CoreType.BOMB));
-  assert.equal(g.score.combo, 2, 'el golpe de rojo baja el multiplicador en 1');
-  assert.equal(g.voltageTier, 2, 'la barra se rellena para reflejar el nivel anterior');
-  assert.ok(g.voltage > 0, 'la barra rellena con margen');
-  assert.equal(g.redTapped, 1, 'el golpe de rojo se registra como castigo de red');
+  assert.equal(g.score.combo, 3, 'el combo se conserva');
+  assert.equal(g.voltageTier, 2, 'el multiplicador baja en 1');
+  assert.ok(g.voltage > 0, 'la barra se rellena con margen');
+  assert.equal(g.redTapped, 1, 'el golpe de rojo siempre se registra');
+});
+
+test('Aegis perdona la penalización de voltaje del rojo en ×1, no la bajada de peldaño', () => {
+  const g = start(makeGame(), { hammer: 'aegis' });
+  g.voltage = 50;
+  g.voltageTier = 1;
+  g.handlePointerHole(active(g.holes[0], CoreType.BOMB));
+  near(g.voltage, 50, 0.001);
+  assert.equal(g.bombIgnoresLeft, 0, 'consume una carga de Aegis');
+
+  const plain = start(makeGame());
+  plain.voltage = 50;
+  plain.voltageTier = 1;
+  plain.handlePointerHole(active(plain.holes[1], CoreType.BOMB));
+  near(plain.voltage, 50 - BALANCE.voltage.red.tapPenalty);
 });
 
 test('Umbral de arrastre centralizado en ~60 px', () => {
@@ -731,6 +811,46 @@ test('Nova: un núcleo que aparece tras la última onda sobrevive', () => {
   advance(g, 0.1);
   assert.notEqual(g.holes[1].state, HoleState.EMPTY);
   assert.equal(g.novaDetonations, 1);
+});
+
+test('Nova sobre tablero vacío: no suma puntos, solo voltaje base', () => {
+  const g = start(makeGame());
+  g.spawnTimer = 999;
+  g.holes.forEach(h => h.reset());
+  g.score.score = 0;
+  g.novaPoints = 0;
+  g.voltage = 50;
+  const origin = { x: g.holes[0].x, y: g.holes[0].y };
+  g.detonateNova(origin, false, 0);
+  near(g.voltage, 50 + BALANCE.voltage.gain.nova * g.voltageMultiplier);
+  advance(g, NOVA_WAVE_DELAY * 3);
+  assert.equal(g.score.score, 0);
+  assert.equal(g.novaPoints, 0);
+  assert.equal(g.novaCoresCleared, 0);
+});
+
+test('Nova: una onda sin núcleos no paga puntos', () => {
+  const g = start(makeGame());
+  g.spawnTimer = 999;
+  g.holes.forEach(h => h.reset());
+  active(g.holes[0], CoreType.NOVA);
+  const origin = { x: g.holes[0].x, y: g.holes[0].y };
+  g.detonateNova(origin, false, 0);
+  const afterFirst = g.score.score;
+  advance(g, NOVA_WAVE_DELAY * 3);
+  assert.equal(g.score.score, afterFirst, 'las ondas 2 y 3 están vacías y no pagan');
+  assert.equal(g.novaCoresCleared, 1);
+});
+
+test('Supernova: 6 o más núcleos en 3 ondas dispara una 4ª onda', () => {
+  const g = start(makeGame());
+  g.spawnTimer = 999;
+  g.holes.forEach(h => h.reset());
+  for (let i = 0; i < 6; i++) active(g.holes[i], CoreType.STANDARD);
+  g.detonateNova(g.holes[0], false, 0);
+  advance(g, NOVA_WAVE_DELAY * 2 + 0.01);
+  assert.equal(g.novaWaves.length, 1);
+  assert.equal(g.novaWaves[0].ring, 4);
 });
 
 test('Aparición progresiva: empieza muy lenta y acelera hasta el intervalo mínimo', () => {

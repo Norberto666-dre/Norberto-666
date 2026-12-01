@@ -61,11 +61,15 @@ creditos    = floor(cycleScore × 0.1)
 
 **Tableros y comparabilidad**
 
-| Tablero | Desbloqueo (créditos) | Uso previsto |
-|---|---:|---|
-| `3×3` | 0 | Diario forzado; menguante y comparación pura |
-| `4×3` | 25 000 | Preferido en teléfono/Android |
-| `5×4` | 100 000 | Máxima visibilidad en móvil; Nova y clústers lucen aquí |
+Toda run empieza en `3×3`. El **núcleo verde** (climax, 2,3 s, respawn 20/30/25/45 s) expande el tablero en directo: añade columnas hasta 9 y luego filas hasta 7. El tablero máximo es `9×7` y el Diario queda fijado en `3×3`.
+
+| Tamaño | Uso previsto |
+|---|---|
+| `3×3` | Inicio de toda run y Diario forzado; comparación pura |
+| `4×3 … 5×4` | Primeras expansiones; Nova y clústers lucen aquí |
+| `6×5 … 9×7` | Climax de runs largas: más hoyos, núcleos más pequeños y más precisión |
+
+Los récords se guardan por **tamaño alcanzado**, no por tablero elegido. La preparación ya no muestra selector de tableros.
 
 El Diario además fuerza `pulso / sin chips / sin mejoras / sin habilidades`, sin jefe y sin núcleo blanco, con semilla derivada de la fecha. Es **una sola run oficial por fecha**: al terminar se publica la puntuación y el botón de reintento se sustituye por la tabla. La campaña queda como espacio de práctica y récords locales; no hay modo infinito.
 
@@ -85,9 +89,10 @@ El Diario además fuerza `pulso / sin chips / sin mejoras / sin habilidades`, si
 
 | Parámetro | Valor inicial | Nota |
 |---|---|---|
-| Disparo | Una sola explosión | No hay 3 ondas ni pagos `100/60/40 %` |
-| Objetivo | Los núcleos vivos en el instante de la explosión | Paga su valor real; no limpia núcleos que aparezcan después |
-| Valores iniciales | estándar 20 · crono 40 · rojo 20 · Nova 60 · blanco 100 | Centralizados en `BALANCE.core` y reutilizados por `BALANCE.nova.coreValues` |
+| Disparo | 3 ondas separadas `0,8 s` | La 4ª onda (Supernova) aparece si se limpian ≥ 6 núcleos en las 3 primeras |
+| Objetivo | Los núcleos vivos en cada onda | Paga su valor real; no limpia núcleos que aparezcan después |
+| Valores iniciales | estándar 20 · crono 40 · rojo 20 · Nova 60 · verde 40 · blanco 100 | Centralizados en `BALANCE.core` y reutilizados por `BALANCE.nova.coreValues` |
+| Onda vacía | 0 puntos | Solo animación y voltaje base; nunca paga por una tabla vacía |
 | Interacción | No cuenta como bomba, no rompe combo | Carga voltaje y quita el `5 %` de vida al jefe sin dar voltaje por golpe de jefe |
 | Efectos | Un anillo con subanillo, destello y estelas | Reutiliza FX del antiguo Overdrive |
 
@@ -98,7 +103,8 @@ El Diario además fuerza `pulso / sin chips / sin mejoras / sin habilidades`, si
 | Intervalo inicial | `2.2 s` | Muy lento al empezar la run |
 | Intervalo mínimo | `0.35 s` | Muy rápido al final de la rampa |
 | Rampa | `180 s` | Progreso lineal de la run; se detiene en el mínimo |
-Los valores viven en `BALANCE.spawn` (`kotlin-skeleton/Balance.kt` → `Balance.Spawn`). El objetivo es que la presión suba de forma continua, no que aparezcan muchos núcleos de golpe. Los clústers siguen su propia probabilidad y no se limitan por esta rampa.
+| Tope simultáneo | `85 %` de las celdas | Activos + telegrafiados; los clústers respetan el hueco restante |
+Los valores viven en `BALANCE.spawn` (`kotlin-skeleton/Balance.kt` → `Balance.Spawn`). El objetivo es que la presión suba de forma continua, no que aparezcan muchos núcleos de golpe. Los clústers siguen su propia probabilidad y respetan el tope del 85 %.
 
 **Costes**
 
@@ -124,10 +130,10 @@ Un jugador activo obtiene ≈120 ciclos/hora; el Eco aporta ≈6×mejorCiclo/hor
 
 | Horizonte | Estado esperado | Hitos |
 |---|---|---|
-| Primeros 15 s | Menú → selector de tablero → primer núcleo cian | HUD diegético `V×1 · C1/999`, barra de voltaje visible, texto de arrastre rojo |
-| Primera hora | Sectores 1–2, 8–12 ciclos, `V×2`–`V×3` | 4×3 desbloqueado a 25 000 CR, primer jefe móvil, primer Falso Final |
-| Primer día | Sector 3, jefe de Espejo batido, 4×3 cómodo | 5×4 desbloqueado a 100 000 CR, Nova vista, Eco I |
-| Primera semana | Sector 5, Ascensión NV1, run larga hacia 999 | Duelo de sobrecarga, `V×5`, clústers de 3, hitos ≥100 de combo |
+| Primeros 15 s | Menú → preparación → primer núcleo cian | HUD diegético `V×1 · C1/999`, barra de voltaje visible, texto de arrastre rojo |
+| Primera hora | Sectores 1–2, 8–12 ciclos, `V×2`–`V×3` | Primer tablero expandido a 4×3 con el núcleo verde, primer jefe móvil, primer Falso Final |
+| Primer día | Sector 3, jefe de Espejo batido, tablero 5×4 | Nova y Supernova vistas, Eco I |
+| Primera semana | Sector 5, Ascensión NV1, run larga hacia 999 | Tablero 9×7, duelo de sobrecarga, `V×5`, clústers de 3, hitos ≥100 de combo |
 
 El jugador experto, no el incremental, decide cuánto dura la run: cada ciclo drena voltaje y solo los golpes precisos lo reponen.
 

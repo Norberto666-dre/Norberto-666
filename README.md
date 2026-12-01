@@ -5,15 +5,17 @@ Arcade de reflejos y progresión roguelite, con **app nativa de Windows** (Elect
 ## Cómo jugar
 
 - **Clic/tap** en un núcleo activo para golpearlo.
-- **Arrastra** un núcleo rojo hacia un borde (~60 px) para purgarlo y sumar **+1 V** (si está enlazado, también al compañero); tocarlo resta combo y voltaje.
+- **Arrastra** un núcleo rojo hacia un borde (~60 px) para purgarlo, sumar **+1 V** y limpiar también al compañero enlazado.
+- **Golpear un rojo solo baja el multiplicador de voltaje en 1** (×3 → ×2) y rellena la barra hasta el margen del peldaño anterior. No hay escudo: el golpe siempre cuenta, y en ×1 aplica la penalización mínima de voltaje.
 - El **voltaje es la vida**: drena con el tiempo; golpear recarga. Al llegar a 0 se cierra el ciclo y se liquidan créditos (`floor(puntuación / 10)`).
 - Llenar la barra sube un peldaño de multiplicador (`×1…×5`) y la barra vuelve al **15 %**. Si se vacía, el multiplicador baja un peldaño y la barra se recarga al **15 %** (`×3 → ×2 → ×1 → 0`); la run termina solo al vaciarse en `×0`.
-- Cada núcleo paga **20 puntos base** como mínimo (Crono 40, Nova 60, blanco 100). Los combos y jefes siguen siendo el multiplicador dominante.
-- **Nova** (estrella dorada) lanza **3 ondas separadas 0,8 s** que barren toda la tabla y suman el valor de cada núcleo eliminado; cada onda paga su valor real y no limpia núcleos que aparezcan después.
+- Cada núcleo paga **20 puntos base** como mínimo (Crono 40, Nova 60, verde 40, blanco 100). Los combos y jefes siguen siendo el multiplicador dominante.
+- **Nova** (estrella dorada) lanza **3 ondas separadas 0,8 s** que barren toda la tabla y suman el valor de cada núcleo eliminado; cada onda paga su valor real y **no da puntos si no mata nada**. Con 6 o más núcleos limpiados se dispara una **Supernova**: una 4ª onda que dobla el pago.
+- **Núcleo verde** (solo en el climax): aparece 2,3 s y respawnea a los 20 / 30 / 25 / 45 s. Al golpearlo el tablero crece una columna (o una fila al llegar a 9 columnas) y paga puntos, voltaje y combo.
 - **Falso Final** (núcleo blanco): una vez por ciclo, congela el voltaje 5 s y activa Pesadilla.
 - **Jefes**: uno cada 5 ciclos, sin botón manual. Son 10 tipos en rotación (Gólem, Espejo, Prisma, Crio, Sobrecarga, Sifón, Taquígrafo, Enjambre, Apagón y Cerrojo); cada vuelta completa sube su nivel. Cada golpe quita el **5 %** de la vida máxima, así que hacen falta 20 impactos.
 
-Los núcleos aparecen cada vez más rápido: de `2.2 s` a `0.35 s` entre núcleos a lo largo de 180 s de run.
+Los núcleos aparecen cada vez más rápido: de `2.2 s` a `0.35 s` entre núcleos a lo largo de 180 s de run, y **nunca ocupan más del 85 % de las celdas** del tablero.
 
 ## PC: ejecutable y compilación
 
@@ -97,20 +99,11 @@ Al arrancar la app se crea/actualiza automáticamente el usuario de pruebas ocul
 
 ## Tableros
 
-| Tablero | Desbloqueo (créditos) |
-|---|---:|
-| `3×3` | Inicial (gratis, obligatorio en Diario) |
-| `4×3` | 25 000 CR |
-| `4×4` | 50 000 CR |
-| `5×4` | 100 000 CR |
-| `5×5` | 150 000 CR |
-| `6×5` | 300 000 CR |
-| `6×6` | 500 000 CR |
-| `7×6` | 1 000 000 CR |
-| `8×7` | 1 500 000 CR |
-| `9×7` | 3 000 000 CR |
+Ya no se eligen en la preparación: toda run empieza en **3×3** y el **núcleo verde** la hace crecer en directo. Cada golpe al verde añade una columna y, al llegar a 9 columnas, una fila, hasta el máximo **9×7**. La escala completa es:
 
-Cada tablero se desbloquea comprando créditos en la pantalla **MEJORAS** (con botón **COMPRAR** en el selector de tableros). Cada tablero guarda su propia mejor marca, por lo que puedes volver a uno pequeño para asegurar créditos. Cuanto más grande, más núcleos por pantalla, menos tamaño por núcleo y más precisión exigida.
+`3×3 → 4×3 → 4×4 → 5×4 → 5×5 → 6×5 → 6×6 → 7×6 → 8×7 → 9×7`
+
+El tablero se detiene en 9×7 (el verde sigue pagando su bonus) y cada tamaño guarda su propia mejor marca. Cuanto más grande, más núcleos por pantalla, menos tamaño por núcleo y más precisión exigida.
 
 ## Guía de juego
 
@@ -125,7 +118,7 @@ Cada inspector de mejora en el árbol también muestra **cómo se usa**, **conse
 
 ## Archivo
 
-La pantalla **ARCHIVO** muestra 6 KPIs (mejor puntuación, combo máximo, ciclos jugados, jefes vencidos, racha diaria y saldo), una gráfica interactiva tipo barra con modos **TABLEROS** (mejor puntuación por tablero) y **DIARIAS** (últimas runs del día), y cards de detalle: campaña, último ciclo, desbloqueos, run diaria, árbol y equipo, récords por tablero. Si aún no se ha jugado ningún ciclo, muestra un mensaje vacío y una cita del sistema.
+La pantalla **ARCHIVO** muestra 6 KPIs (mejor puntuación, combo máximo, ciclos jugados, jefes vencidos, racha diaria y saldo), una gráfica interactiva tipo barra con modos **TAMAÑOS** (mejor puntuación por tamaño de tablero) y **DIARIAS** (últimas runs del día), y cards de detalle: campaña, último ciclo, desbloqueos, run diaria, árbol y equipo, récords por tamaño. Si aún no se ha jugado ningún ciclo, muestra un mensaje vacío y una cita del sistema.
 
 ## Pruebas y QA
 
@@ -134,9 +127,11 @@ npm test
 build.bat --check
 ```
 
-La suite (97 pruebas) cubre voltaje, peldaños, purga de rojos, combos, tableros, jefes y estrés NV3, economía, CRUD de cuentas, tabla online/offline, empaquetado Electron, seguridad del proceso principal, PWA y datasave. `build.bat --check` añade una prueba de humo real con captura de errores de consola.
+La suite (106 pruebas) cubre voltaje, peldaños, purga de rojos, combos, tableros, jefes y estrés NV3, economía, CRUD de cuentas, tabla online/offline, empaquetado Electron, seguridad del proceso principal, PWA y datasave. `build.bat --check` añade una prueba de humo real con captura de errores de consola.
 
 Ciclo 18: usuario de pruebas oculto (Norberto, 20M CR) sin credenciales en GitHub, catálogo ampliado a **30 habilidades / 15 chips / 20 cursores**, iconos de chips por código SVG, 20 skins animadas de cursor, efectos especiales (destellos elípticos, glint, partículas, pulsos) y guía rediseñada.
+
+Ciclo 19: tope del **85 %** de núcleos simultáneos, **núcleo verde** que expande el tablero (3×3 → 9×7) en sustitución del selector de tableros, **Supernova** de 4ª onda, golpe de rojo que solo baja el multiplicador y **rellena la barra** hasta el margen anterior, barra de voltaje con interpolación suave, y **vibración de interfaz** (WAAPI, respeta `prefers-reduced-motion`) para peldaños, jefes, estados, compras y errores.
 
 `?qa=1` muestra un panel opcional con FPS, latencia y muestras; **COPIAR MÉTRICAS** exporta el resultado. Las guías de QA de escritorio están en `tests/qa/` y las capturas en `docs/qa/`.
 

@@ -39,10 +39,11 @@ const GUIDE_CONTENT = {
     {
       icon: 'i-chart', title: 'TABLEROS Y DIFICULTAD',
       items: [
-        'Empiezas en 3×3. Los tableros nuevos se desbloquean comprando créditos en MEJORAS.',
-        'Escala completa: 3×3, 4×3, 4×4, 5×4, 5×5, 6×5, 6×6, 7×6, 8×7 y 9×7.',
+        'Empiezas en 3×3. El NÚCLEO VERDE luminoso expande el tablero en directo: añade columnas y, al llegar a 9, filas.',
+        'El verde solo aparece en el climax, dura 2,3 s y respawnea a los 20 / 30 / 25 / 45 s.',
+        'Nunca hay más del 85 % de las celdas con núcleo: el tablero respira y exige priorizar.',
         'Más grande no solo añade hoyos: reduce el tamaño de cada núcleo y exige más precisión.',
-        'Los récords se guardan por tablero, así que puedes volver a uno pequeño para asegurar créditos.'
+        'Los récords se guardan por tamaño alcanzado, de 3×3 a 9×7.'
       ]
     },
     {
@@ -78,7 +79,7 @@ const GUIDE_CONTENT = {
       items: [
         '25 ciclos repartidos en 5 sectores, con un jefe al final de cada sector.',
         'Conservas mejoras, cursores y chips entre runs; el récord y los créditos son permanentes.',
-        'Cada tablero guarda su propia mejor marca; el siguiente tamaño se desbloquea comprando créditos.'
+        'Cada tamaño de tablero guarda su propia mejor marca; el récord y los créditos son permanentes.'
       ]
     },
     {
@@ -108,7 +109,7 @@ const GUIDE_CONTENT = {
     {
       icon: 'i-save', title: 'ARCHIVO',
       items: [
-        'Reúne estadísticas de campaña, récords por tablero, progreso diario y desbloqueos.',
+        'Reúne estadísticas de campaña, récords por tamaño de tablero, progreso diario y desbloqueos.',
         'Incluye gráficas interactivas: toca una barra para ver el detalle de ese tablero o día.',
         'El informe del último ciclo se conserva hasta que cierres el siguiente.'
       ]
@@ -159,7 +160,7 @@ const GUIDE_CONTENT = {
       icon: 'i-chart', title: 'ECONOMÍA',
       items: [
         'Créditos = puntuación del ciclo / 10 × multiplicadores de desenlace y habilidades.',
-        'Los récords por tablero desbloquean tableros nuevos; las runs diarias dan créditos extra.',
+        'Los récords por tamaño y las runs diarias dan créditos extra.',
         'Generador de Eco y Núcleo Maestro aumentan lo que cobras al cerrar cada ciclo.'
       ]
     },
@@ -194,8 +195,8 @@ const GUIDE_CONTENT = {
         guideLegend('i-save', 'ARCHIVO', 'Estadísticas, récords y gráficas de progreso.'),
         guideLegend('i-device', 'USUARIO', 'Cambiar de perfil o gestionar cuentas locales.'),
         guideLegend('i-ascend', 'ASCENDER', 'Reinicia la campaña con reglas adicionales.'),
-        guideLegend('i-chart', 'PROGRESO', 'Gráficas por tablero y por día en el Archivo.'),
-        guideLegend('i-trophy', 'RÉCORD', 'Mejor marca personal y récords por tablero.'),
+        guideLegend('i-chart', 'PROGRESO', 'Gráficas por tamaño de tablero y por día en el Archivo.'),
+        guideLegend('i-trophy', 'RÉCORD', 'Mejor marca personal y récords por tamaño.'),
         guideLegend('i-help', 'GUÍA', 'Este manual: reglas, funciones, mejoras e iconos.'),
         guideLegend('i-pause', 'PAUSA', 'Detiene la partida y permite guardar o salir.')
       ]
@@ -266,7 +267,6 @@ export class UI {
     this.selectedHammer = 'pulso';
     this.selectedChips = new Set(['volc_bomb']);
     this.currentAccount = null;
-    this.selectedBoard = '3x3';
     this.runState = null; // continuidad de voltaje/ronda dentro de una run
     this.lastOptions = null;
     this.sectorCleared = 0; // último sector cuyo jefe fue derrotado
@@ -404,7 +404,6 @@ export class UI {
     this.runState = save?.runState || null;
     this.lastOptions = save?.lastOptions || null;
     this.sectorCleared = Number(save?.sectorCleared) || 0;
-    this.selectedBoard = this.progress.boardId || '3x3';
     this.selectedHammer = 'pulso';
     this.selectedChips = new Set(['volc_bomb']);
     this.applySettings();
@@ -529,6 +528,8 @@ export class UI {
   // Animación de vibración (Web Animations API) sobre el contenedor raíz del juego:
   // mueve sutilmente / sacude / pulsa la interfaz para dar feedback al usuario.
   vibrate(pattern = 'soft', target = null) {
+    if (typeof window !== 'undefined' && window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const el = target || (typeof document !== 'undefined' ? document.getElementById('app') : null);
     if (!el || typeof el.animate !== 'function') return;
     const presets = {
@@ -575,6 +576,8 @@ export class UI {
 
   vibrateElement(el, pattern = 'soft') {
     if (!el || typeof el.animate !== 'function') return;
+    if (typeof window !== 'undefined' && window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const presets = {
       soft: [{ transform: 'translate(0, 0.35px)' }, { transform: 'translate(0, -0.35px)' }, { transform: 'translate(0, 0.35px)' }],
       impact: [{ transform: 'translate(0, 0) rotate(0deg)' }, { transform: 'translate(-2px, 0) rotate(-0.7deg)' }, { transform: 'translate(0, 0) rotate(0deg)' }],
@@ -1512,7 +1515,7 @@ export class UI {
       }
       this.writeProgress(false);
     };
-    const board = options.daily ? '3x3' : (options.board || this.selectedBoard);
+    const board = options.board || '3x3';
     const runOptions = { ...options, board, ascension: this.progress.ascension || 0 };
     if (options.continueRun) {
       runOptions.continueRun = true;
@@ -1631,9 +1634,10 @@ export class UI {
     });
   }
 
-  showToast(msg) {
+  showToast(msg, pattern = 'soft') {
     const app = document.getElementById('app');
     this.announce(msg);
+    this.vibrate(pattern);
     const t = document.createElement('div');
     t.className = 'toast';
     t.textContent = msg;
@@ -2584,14 +2588,14 @@ export class UI {
     if (!def) return;
     const abilities = this.progress.abilities || (this.progress.abilities = {});
     const lvl = abilities[id] || 0;
-    if (lvl >= def.max) { this.showToast('Habilidad al nivel máximo'); return; }
+    if (lvl >= def.max) { this.showToast('Habilidad al nivel máximo', 'impact'); return; }
     const cost = abilityCost(def, lvl);
-    if (this.game.credits < cost) { this.showToast('Créditos insuficientes'); return; }
+    if (this.game.credits < cost) { this.showToast('Créditos insuficientes', 'impact'); return; }
     this.game.credits -= cost;
     abilities[id] = lvl + 1;
     this.writeProgress(false);
     this.renderUpgrades();
-    this.showToast(`${def.name.toUpperCase()} · NV ${lvl + 1}`);
+    this.showToast(`${def.name.toUpperCase()} · NV ${lvl + 1}`, 'success');
   }
 
   buyCursorSkill(id) {
@@ -2604,16 +2608,16 @@ export class UI {
       return;
     }
     if (cursor.unlock !== 'shop') {
-      this.showToast(`${cursor.name} BLOQUEADO · ${this.cursorRequirement(cursor)}`);
+      this.showToast(`${cursor.name} BLOQUEADO · ${this.cursorRequirement(cursor)}`, 'impact');
       return;
     }
-    if (this.game.credits < cursor.cost) { this.showToast('Créditos insuficientes'); return; }
+    if (this.game.credits < cursor.cost) { this.showToast('Créditos insuficientes', 'impact'); return; }
     this.game.credits -= cursor.cost;
     owned.push(id);
     this.selectHammer(id);
     this.writeProgress(false);
     this.renderUpgrades();
-    this.showToast(`${cursor.name} ADQUIRIDO · ${cursor.skill}`);
+    this.showToast(`${cursor.name} ADQUIRIDO · ${cursor.skill}`, 'success');
   }
 
   buyChipExtra(id) {
@@ -2625,20 +2629,20 @@ export class UI {
     const up = this.progress.upgrades || (this.progress.upgrades = {});
     const lvl = up[key] || 0;
     const cost = baseCost * (lvl + 1);
-    if (this.game.credits < cost) { this.showToast('Créditos insuficientes'); return; }
+    if (this.game.credits < cost) { this.showToast('Créditos insuficientes', 'impact'); return; }
     this.game.credits -= cost;
     up[key] = lvl + 1;
     this.writeProgress(false);
     this.renderUpgrades();
-    this.showToast(`${key.toUpperCase()} MEJORADO · NV ${lvl + 1}`);
+    this.showToast(`${key.toUpperCase()} MEJORADO · NV ${lvl + 1}`, 'success');
   }
 
   buyChip(id, cost) {
     if ((this.progress.unlocked || []).includes(id)) {
-      this.showToast('Ya está desbloqueado');
+      this.showToast('Ya está desbloqueado', 'impact');
       return;
     }
-    if (this.game.credits < cost) { this.showToast('Créditos insuficientes'); return; }
+    if (this.game.credits < cost) { this.showToast('Créditos insuficientes', 'impact'); return; }
     this.game.credits -= cost;
     this.unlockChip(id, `${this.chipLabels[id] || id} DESBLOQUEADO`);
     this.renderUpgrades();
@@ -2649,7 +2653,7 @@ export class UI {
     if (!this.progress.unlocked.includes(id)) this.progress.unlocked.push(id);
     this.writeProgress(false);
     this.refreshChipLocks();
-    if (message) this.showToast(message);
+    if (message) this.showToast(message, 'success');
   }
 
   // ---------- Resultados ----------
@@ -2936,9 +2940,7 @@ export class UI {
       label: b.label,
       title: `Tablero ${b.label}`,
       value: Number(best[b.id]) || 0,
-      sub: b.unlockCost
-        ? `se desbloquea con ${b.unlockCost.toLocaleString('es-ES')} CR`
-        : 'tablero inicial'
+      sub: b.id === '3x3' ? 'inicio de toda run' : 'se alcanza con el núcleo verde'
     }));
   }
 
@@ -3037,10 +3039,10 @@ export class UI {
         <div class="arch-card-head">
           <div>
             <span class="arch-eyebrow">PROGRESO INTERACTIVO</span>
-            <h2>${mode === 'daily' ? 'ÚLTIMAS RUNS DIARIAS' : 'MEJOR PUNTUACIÓN POR TABLERO'}</h2>
+            <h2>${mode === 'daily' ? 'ÚLTIMAS RUNS DIARIAS' : 'MEJOR PUNTUACIÓN POR TAMAÑO'}</h2>
           </div>
           <div class="arch-chart-tabs" role="group" aria-label="Datos de la gráfica">
-            <button type="button" class="arch-tab${mode === 'boards' ? ' selected' : ''}" data-arch-mode="boards" aria-pressed="${mode === 'boards'}">TABLEROS</button>
+            <button type="button" class="arch-tab${mode === 'boards' ? ' selected' : ''}" data-arch-mode="boards" aria-pressed="${mode === 'boards'}">TAMAÑOS</button>
             <button type="button" class="arch-tab${mode === 'daily' ? ' selected' : ''}" data-arch-mode="daily" aria-pressed="${mode === 'daily'}">DIARIAS</button>
           </div>
         </div>
@@ -3062,7 +3064,7 @@ export class UI {
           ['Combo máximo', `×${n(lastCycle.maxCombo)}`],
           ['Perfectos', n(lastCycle.perfects)],
           ['Fallos', n(lastCycle.misses)],
-          ['Tablero', boardById(this.selectedBoard).label]
+          ['Tablero', boardById(this.game.boardId || '3x3').label]
         ], 'i-bolt')}
         ${card('DESBLOQUEOS', [
           ['Chips', chips.length ? chips.join(' · ') : 'Ninguno'],
@@ -3083,7 +3085,7 @@ export class UI {
           ['Chips equipados', equippedChips.length ? equippedChips.join(' · ') : 'Ninguno'],
           ['Pulso / Tesla', `NV ${n(p.upgrades?.pulso)} / NV ${n(p.upgrades?.tesla)}`]
         ], 'i-grid')}
-        ${card('RÉCORDS POR TABLERO', BOARDS.map(b => [
+        ${card('RÉCORDS POR TAMAÑO', BOARDS.map(b => [
           b.label, n((p.bestScoreByBoard || {})[b.id])
         ]), 'i-trophy')}
       </div>
@@ -3221,7 +3223,7 @@ export class UI {
       n.mode.querySelector('use')?.setAttribute('href', daily ? '#i-globe' : '#i-trophy');
       tokenText(n.mode, daily ? `DIARIO${g.dailyDate ? ` ${g.dailyDate}` : ''}` : 'CAMPAÑA');
     }
-    tokenText(n.sector, `S${g.sector} · ${String(g.boardId || '3x3').toUpperCase()}`);
+    tokenText(n.sector, `S${g.sector} · ${g.cols}×${g.rows}`);
     const cursorName = (CURSORS.find(c => c.id === g.loadout?.hammer) || {}).name || 'PULSO';
     tokenText(n.cursor, cursorName.toUpperCase());
 

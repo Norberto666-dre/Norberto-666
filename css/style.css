@@ -564,8 +564,6 @@ canvas {
 }
 
 .prep-grid { display: flex; gap: 20px; width: 100%; max-width: 420px; margin-bottom: 18px; }
-.prep-board-row { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; margin-bottom: 20px; }
-.prep-board-row .prep-chip { flex: 1 1 80px; padding: 8px 10px; }
 .prep-footer { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 420px; }
 .prep-col { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .prep-label { font-size: 12px; letter-spacing: 2px; color: var(--magenta); text-transform: uppercase; opacity: 0.8; }
@@ -1234,7 +1232,7 @@ html, body { overscroll-behavior: none; }
   .screen-glitch { font-size: clamp(44px, 12vw, 92px); letter-spacing: -2px; line-height: 0.95; }
   .menu-actions, .menu-tools, .menu-records, .install-btn { max-width: 460px; }
   .launcher-shell { width: min(560px, 100%); }
-  .prep-grid, .prep-board-row, .prep-footer, .results-stats, .run-card,
+  .prep-grid, .prep-footer, .results-stats, .run-card,
   .settings-list, .settings-block, .upgrade-list, .upgrade-section-title { max-width: 560px; }
 }
 
@@ -1277,10 +1275,9 @@ html, body { overscroll-behavior: none; }
   .launcher-actions { width: 100%; max-width: 560px; }
   .launcher-actions .install-btn { max-width: none; }
 
-  .prep-grid, .prep-board-row, .prep-footer { max-width: 760px; }
+  .prep-grid, .prep-footer { max-width: 760px; }
   .prep-title { font-size: 36px; }
   .prep-chip { padding: 14px 18px; font-size: 14px; }
-  .prep-board-row .prep-chip { flex: 1 1 110px; padding: 12px 14px; }
 
   .results-title { font-size: 40px; margin-bottom: 22px; }
   .results-stats { max-width: 720px; grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -1,5 +1,5 @@
 import { ABILITIES, ABILITY_EFFECTS, CHIP_EFFECTS, CURSORS, CURSOR_EFFECTS, cursorById } from './content.js';
-import { BALANCE, comboMultiplier, nextComboMilestone, boardById } from './balance.js';
+import { BALANCE, BOARDS, comboMultiplier, nextComboMilestone, boardById } from './balance.js';
 
 export const HOLE_COLS = 3;
 export const HOLE_ROWS = 3;
@@ -625,16 +625,21 @@ export class Game {
     if (this.canvasWidth) this.setCanvasSize(this.canvasWidth, this.canvasHeight, this.renderer.board);
   }
 
-  // El núcleo verde expande el tablero: añade una columna vacía y reposiciona los hoyos.
+  // El núcleo verde expande el tablero siguiendo la escala oficial de BOARDS
+  // (3×3 → 4×3 → 4×4 → 5×4 … → 9×7). Devuelve true si hubo cambio.
   expandBoard() {
     const cols = this.cols;
     const rows = this.rows;
-    const newCols = cols + 1;
-    const newHoles = Array.from({ length: newCols * rows }, (_, i) => new Hole(i));
+    let idx = BOARDS.findIndex(b => b.cols === cols && b.rows === rows);
+    if (idx < 0) idx = BOARDS.findIndex(b => b.cols >= cols && b.rows >= rows) - 1;
+    const next = BOARDS[idx + 1];
+    if (!next) return false; // Tablero máximo (9×7): solo queda el bonus.
+    const newCols = next.cols;
+    const newRows = next.rows;
+    const newHoles = Array.from({ length: newCols * newRows }, (_, i) => new Hole(i));
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const oldIdx = r * cols + c;
-        const old = this.holes[oldIdx];
+        const old = this.holes[r * cols + c];
         const nh = newHoles[r * newCols + c];
         nh.state = old.state;
         nh.core = old.core;
@@ -651,8 +656,27 @@ export class Game {
     }
     this.holes = newHoles;
     this.cols = newCols;
-    this.rows = rows;
-    if (this.canvasWidth) this.setCanvasSize(this.canvasWidth, this.canvasHeight, this.renderer.board);
+    this.rows = newRows;
+    this.boardId = next.id;
+    // Reindexa clústeres y jefe con la nueva geometría (columnas/filas extra desplazan índices).
+    const remap = (i) => {
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      return r * newCols + c;
+    };
+    this.links = (this.links || []).map(g => ({
+      ...g,
+      indices: g.indices.map(remap)
+    }));
+    if (this.boss && this.boss.holeIndex != null) this.boss.holeIndex = remap(this.boss.holeIndex);
+    // Recalcula la geometría con el nuevo tamaño (respeta el HUD) y reposiciona los hoyos.
+    if (this.canvasWidth && this.renderer && typeof this.renderer.computeBoard === 'function') {
+      this.renderer.computeBoard();
+    }
+    if (this.canvasWidth) {
+      this.setCanvasSize(this.canvasWidth, this.canvasHeight, this.renderer.board);
+    }
+    return true;
   }
 
   centerIndex() { return Math.floor(this.rows / 2) * this.cols + Math.floor(this.cols / 2); }
@@ -1051,7 +1075,7 @@ export class Game {
                  this.spawnProgress() >= BALANCE.greenCore.climaxRatio) {
         const candidates = this.holes.filter(h => h.state === HoleState.EMPTY && h.core !== CoreType.BOSS);
         if (candidates.length) {
-          const h = candidates[Math.floor((this.rng || Math.random) * candidates.length)];
+          const h = candidates[Math.floor((this.rng || Math.random)() * candidates.length)];
           h.spawn(CoreType.GREEN, BALANCE.greenCore.appearSeconds);
           h.telegraphTime = 0.25;
           this.greenCoreActive = true;
@@ -1064,6 +1088,7 @@ export class Game {
         this.greenCoreTimer -= effectiveDt;
         if (this.greenCoreTimer <= 0) {
           this.greenCoreActive = false;
+          this.greenCoreHole = -1;
           this.greenCoreNextAt = this.elapsed + BALANCE.greenCore.respawnPattern[this.greenCoreRespawnCount % BALANCE.greenCore.respawnPattern.length];
           this.greenCoreRespawnCount++;
         }
@@ -1180,6 +1205,18 @@ export class Game {
     return Math.min(1, Math.max(0, (this.run?.elapsed || 0) / BALANCE.spawn.rampSeconds));
   }
 
+  // Núcleos en pantalla (telegrafiados o activos); el jefe no cuenta para el tope.
+  activeCoreCount() {
+    return this.holes.filter(h =>
+      (h.state === HoleState.ACTIVE || h.state === HoleState.TELEGRAPH) &&
+      !(this.boss && h.index === this.boss.holeIndex)
+    ).length;
+  }
+
+  maxActiveCores() {
+    return Math.max(1, Math.floor((this.cols * this.rows) * (BALANCE.spawn.maxActiveRatio ?? 0.85)));
+  }
+
   currentSpawnInterval() {
     const p = this.spawnProgress();
     const base = BALANCE.spawn.startInterval +
@@ -1193,9 +1230,7 @@ export class Game {
 
   trySpawn() {
     // Tope de saturación: los núcleos activos no superan el 85 % de las celdas.
-    const activeCores = this.holes.filter(h => h.state === HoleState.ACTIVE).length;
-    const maxActive = Math.max(1, Math.floor((this.cols * this.rows) * (BALANCE.spawn.maxActiveRatio ?? 0.85)));
-    if (activeCores >= maxActive) return;
+    if (this.activeCoreCount() >= this.maxActiveCores()) return;
     const empty = this.holes.filter(h =>
       h.state === HoleState.EMPTY &&
       !(this.boss && h.index === this.boss.holeIndex) &&
@@ -1242,7 +1277,8 @@ export class Game {
       if ((this.rng || Math.random)() < chance) this.spawnLinkedCluster(hole, lifetime * (this.holeLifetimeMult || 1), telegraph);
     }
 
-    if (this.ascensionRules && this.ascensionRules.twin && core === CoreType.BOMB) {
+    if (this.ascensionRules && this.ascensionRules.twin && core === CoreType.BOMB &&
+        this.activeCoreCount() < this.maxActiveCores()) {
       const others = this.holes.filter(h =>
         h !== hole && h.state === HoleState.EMPTY &&
         !(this.boss && this.boss.isRowBlocked(Math.floor(h.index / this.cols)))
@@ -1261,7 +1297,10 @@ export class Game {
       return h && h.state === HoleState.EMPTY && !(this.boss && idx === this.boss.holeIndex);
     });
     if (!neighbors.length) return;
-    const count = Math.min(neighbors.length, BALANCE.links.maxSize - 1,
+    // El clúster también respeta el tope del 85 % de núcleos simultáneos.
+    const room = this.maxActiveCores() - this.activeCoreCount();
+    if (room <= 0) return;
+    const count = Math.min(room, neighbors.length, BALANCE.links.maxSize - 1,
       coreIsRed(primary.core) ? 1 : 2);
     if (!count) return;
     const id = ++this.linkSeq;
@@ -1416,11 +1455,15 @@ export class Game {
       this.score.combo += BALANCE.greenCore.comboBonus;
       this.score.multiplier = this.score.multiplierFor(this.score.combo);
       this.greenCoreActive = false;
-      this.expandBoard();
+      this.greenCoreHole = -1;
+      // Reprograma el siguiente verde con el patrón progresivo (también al acertar).
+      this.greenCoreNextAt = this.elapsed + BALANCE.greenCore.respawnPattern[this.greenCoreRespawnCount % BALANCE.greenCore.respawnPattern.length];
+      this.greenCoreRespawnCount++;
+      const grew = this.expandBoard();
       this.triggerShake(8);
       this.triggerFlash(0.3);
       this.spawnParticles(hole.x, hole.y, '#00ff66', 20, { streak: true });
-      this.spawnPopup(hole.x, hole.y - 24, `+${BALANCE.greenCore.value} VERDE`, '#00ff66');
+      this.spawnPopup(hole.x, hole.y - 24, grew ? `VERDE · ${this.cols}×${this.rows}` : 'VERDE · TABLERO MÁXIMO', '#00ff66');
       return;
     }
 
@@ -1507,35 +1550,44 @@ export class Game {
   // para reflejar el nivel anterior. No hay escudos ni acciones secundarias.
   hitRedCore(hole, pan = 0) {
     this.redTapped++;
-    const linked = !!hole.linkId;
-    const penalty = linked ? BALANCE.voltage.red.tapComboLinked : BALANCE.voltage.red.tapCombo;
-    this.score.reduceCombo(penalty);
     this.score.bombs++;
-    this.applyRedTapMultiplier();
-    this.voltage = Math.max(0, this.voltage - BALANCE.voltage.red.tapPenalty);
+    // Único efecto del golpe: bajar el multiplicador de voltaje y rellenar la barra
+    // hasta el peldaño anterior. No hay escudo contra la bajada; Aegis solo perdona
+    // la penalización de voltaje cuando ya estás en ×1.
+    const aegis = this.voltageTier <= 1 && this.bombIgnoresLeft > 0;
+    if (aegis) this.bombIgnoresLeft--;
+    const demoted = this.applyRedTapMultiplier(aegis);
     this.director.registerHit(false);
     this.audio.playBomb();
     this.triggerHitStop(0.08);
     this.triggerShake(10);
     this.triggerFlash(0.25);
-    this.spawnPopup(hole.x, hole.y - 20, `-${penalty} COMBO · -${BALANCE.voltage.red.tapPenalty} V`, '#ff0033');
+    const msg = demoted
+      ? `ROJO · ×${this.voltageTier} · MARGEN ${Math.round(BALANCE.voltage.max * BALANCE.voltage.tierRefill)} %`
+      : aegis ? 'ROJO · AEGIS · ×1'
+        : `ROJO · −${BALANCE.voltage.red.tapPenalty} V`;
+    this.spawnPopup(hole.x, hole.y - 20, msg, '#ff0033');
     this.spawnParticles(hole.x, hole.y, '#ff0033', 14);
   }
 
   // El golpe de rojo baja el multiplicador en 1 y la barra de voltaje se rellena
-  // para reflejar el nivel/peldaño anterior.
-  applyRedTapMultiplier() {
-    if (this.voltageTier <= 1) return;
-    const previousTier = this.voltageTier;
-    this.voltageTier = Math.max(1, this.voltageTier - 1);
-    this.run.tier = this.voltageTier;
-    this.voltage = BALANCE.voltage.max * BALANCE.voltage.tierRefill;
-    this.voltageArmed = true;
-    this.demoteFromTier = previousTier;
-    this.demoteFlash = BALANCE.voltage.demoteFlashSeconds;
-    this.triggerFlash(0.25);
-    this.triggerShake(8);
-    this.spawnPopupAtCenter(`ROJO · ×${this.voltageTier} · MARGEN ${BALANCE.voltage.max * BALANCE.voltage.tierRefill}`, '#ffcc00');
+  // para reflejar el nivel/peldaño anterior. En ×1 no hay peldaño que bajar, así
+  // que se aplica la penalización mínima de voltaje (el rojo nunca es gratis).
+  applyRedTapMultiplier(ignorePenalty = false) {
+    if (this.voltageTier > 1) {
+      const previousTier = this.voltageTier;
+      this.voltageTier = Math.max(1, this.voltageTier - 1);
+      this.run.tier = this.voltageTier;
+      this.voltage = BALANCE.voltage.max * BALANCE.voltage.tierRefill;
+      this.voltageArmed = true;
+      this.demoteFromTier = previousTier;
+      this.demoteFlash = BALANCE.voltage.demoteFlashSeconds;
+      this.triggerFlash(0.25);
+      this.triggerShake(8);
+      return true;
+    }
+    if (!ignorePenalty) this.voltage = Math.max(0, this.voltage - BALANCE.voltage.red.tapPenalty);
+    return false;
   }
 
   purgeRed(hole) {
@@ -1697,7 +1749,7 @@ export class Game {
     this.holes.forEach(h => {
       const alive = h.state === HoleState.TELEGRAPH || h.state === HoleState.ACTIVE ||
         h.state === HoleState.HIT;
-      if (!alive || this.isBossHole(h) || h.core === CoreType.WHITE) return;
+      if (!alive || this.isBossHole(h) || h.core === CoreType.WHITE || h.core === CoreType.GREEN) return;
       raw += this.novaValue(h.core);
       cleared++;
       this.spawnParticles(h.x, h.y, cleared % 2 ? '#ffcc00' : '#ff6a00', 12, { streak: true });
@@ -1709,7 +1761,9 @@ export class Game {
       this.novaCoresCleared += cleared;
       this.novaPoints += points;
       this.spawnPopup(wave.origin.x, wave.origin.y - 28 - (wave.ring - 1) * 26,
-        `NOVA ${wave.ring}/3 +${points} · ${cleared} NÚCLEOS`, '#ffcc00');
+        wave.ring > 3
+          ? `SUPERNOVA +${points} · ${cleared} NÚCLEOS`
+          : `NOVA ${wave.ring}/3 +${points} · ${cleared} NÚCLEOS`, '#ffcc00');
     }
     const life = this.novaExtraRing ? 0.9 : 0.75;
     this.shockwaves.push({
