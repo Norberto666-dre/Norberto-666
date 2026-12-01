@@ -8,7 +8,7 @@ export const HOLE_COUNT = 9;
 export const HoleState = { EMPTY: 0, TELEGRAPH: 1, ACTIVE: 2, HIT: 3, ESCAPED: 4 };
 export const CoreType = {
   STANDARD: 'standard', BOMB: 'bomb', CRONO: 'crono', NOVA: 'nova',
-  WHITE: 'white', BOSS: 'boss', GREEN: 'green'
+  WHITE: 'white', BOSS: 'boss', GREEN: 'green', MASTER: 'master'
 };
 
 export const SCREEN = {
@@ -538,6 +538,16 @@ export class Game {
     this.bossMode = false;
     this.bossVictoryTimer = 0;
     this.onBossDefeatedCb = null;
+    this.onMasterDefeatedCb = null;
+
+    // ---------- Núcleo Maestro (Colapso) ----------
+    this.masterCoreActive = false;
+    this.masterCorePhase = 'none'; // 'none' | 'storm' | 'collapse'
+    this.masterCoreHp = 0; // 20 golpes (5 % cada uno)
+    this.masterCoreTimer = 0; // temporizador de fase
+    this.masterCoreStormTimer = 0; // temporizador de spawn de tormenta
+    this.masterCoreHoleIndex = -1;
+    this.masterCoreCollapsed = false; // ya se derrotó en esta run
 
     this.run = this.freshRun();
     this.upgrades = {};
@@ -679,6 +689,107 @@ export class Game {
     return true;
   }
 
+  // ---------- Núcleo Maestro: Colapso ----------
+
+  // Activa el Colapso del Núcleo Maestro: evento único por run. Se dispara al
+  // completar el ciclo 999 o al derrotar al jefe del Sector 5 en Ascensión NV3+,
+  // y también puede invocarse desde el Modmenu de QA.
+  startMasterCoreCollapse() {
+    if (this.masterCoreCollapsed || this.masterCoreActive) return;
+    // Forza el tablero al máximo 9×7 antes de empezar.
+    while (this.boardId !== '9x7') {
+      if (!this.expandBoard()) break;
+    }
+    this.masterCoreActive = true;
+    this.masterCorePhase = 'storm';
+    this.masterCoreHp = 20; // 5 % de HP por golpe
+    this.masterCoreTimer = 15; // Fase 1: tormenta de 15 s
+    this.masterCoreStormTimer = 0;
+    this.masterCoreHoleIndex = this.centerIndex();
+    this.masterCoreCollapsed = true; // evento único por run
+    // Coloca el Núcleo Maestro en el hoyo central.
+    const h = this.holes[this.masterCoreHoleIndex];
+    if (h) {
+      h.reset();
+      h.state = HoleState.ACTIVE;
+      h.core = CoreType.MASTER;
+      h.timer = 0;
+      h.lifetime = Number.POSITIVE_INFINITY;
+      h.telegraphTime = 0;
+    }
+    // Pantalla se oscurece progresivamente (estilo Apagón) y audio distorsionado.
+    this.nightmare = true;
+    this.nightmareTimer = 3;
+    this.audio.playGlitch(true);
+    this.triggerShake(6);
+    this.triggerFlash(0.2);
+    this.spawnPopupAtCenter('NÚCLEO MAESTRO DETECTADO — UMBRAL CRÍTICO', '#ffcc00');
+  }
+
+  // Mueve el Núcleo Maestro a un hoyo vacío aleatorio (fase de colapso).
+  teleportMaster() {
+    if (!this.masterCoreActive) return;
+    const candidates = this.holes.filter(h =>
+      h.state === HoleState.EMPTY && h.core !== CoreType.BOSS && h.index !== this.masterCoreHoleIndex
+    );
+    if (!candidates.length) return;
+    // Libera el hoyo actual.
+    const old = this.holes[this.masterCoreHoleIndex];
+    if (old) old.reset();
+    const target = candidates[Math.floor((this.rng || Math.random)() * candidates.length)];
+    this.masterCoreHoleIndex = target.index;
+    target.reset();
+    target.state = HoleState.ACTIVE;
+    target.core = CoreType.MASTER;
+    target.timer = 0;
+    target.lifetime = Number.POSITIVE_INFINITY;
+    target.telegraphTime = 0;
+    this.triggerShake(10);
+    this.triggerFlash(0.2);
+    this.spawnPopup(target.x, target.y - 24, 'MÁESTRO TELETRANSPORTADO', '#ffcc00');
+  }
+
+  // Supernova Final: 5 ondas (3 estándar + 2 extra de Supernova), cada una 0.8 s,
+  // cada una paga ×2 el valor real. Barrido completo del tablero 9×7.
+  triggerSupernovaFinal() {
+    this.masterCoreActive = false;
+    this.masterCorePhase = 'none';
+    this.masterCoreHp = 0;
+    // Libera el hoyo del maestro.
+    const mh = this.holes[this.masterCoreHoleIndex];
+    if (mh) mh.reset();
+    this.masterCoreHoleIndex = -1;
+    // Despierta el audio de Nova y efectos de pantalla completa.
+    this.audio.playNova(0);
+    this.triggerShake(18);
+    this.triggerFlash(0.4);
+    this.spawnPopupAtCenter('OVERDRIVE COMPLETADO', '#ffcc00');
+    // Lanza 5 ondas con multiplicador ×2: la primera inmediatamente, luego 4 con retraso.
+    const base = this.score.multiplier * 2 * this.novaMult * this.scoreMultiplier * this.voltageTier;
+    const reach = Math.max(120, ...this.holes.map(h => Math.hypot(h.x - (this.holes[this.centerIndex()]?.x || 0), h.y - (this.holes[this.centerIndex()]?.y || 0))));
+    const radius = (reach * 1.3 + 40) * this.novaRadiusMult;
+    const mk = (ring, pay, timer) => ({ origin: this.holes[this.centerIndex()], base: pay, pan: 0, radius, ring, timer });
+    const cleared1 = this.fireNovaWave(mk(1, base * 2, 0));
+    this.novaWavesCleared = cleared1;
+    this.novaWaves = [];
+    for (let ring = 2; ring <= 5; ring++) {
+      this.novaWaves.push(mk(ring, base * 2, NOVA_WAVE_DELAY * (ring - 1)));
+    }
+    this.novaExtraRing = true; // anillos concéntricos extra
+    this.triggerHitStop(BALANCE.nova.hitStop);
+
+    // Recompensas: ×5 créditos del ciclo, Fragmento de Núcleo, desbloqueo cursor nucleo.
+    this.creditMultiplier = 5;
+    if (typeof this.onMasterDefeatedCb === 'function') {
+      this.onMasterDefeatedCb({
+        type: 'master',
+        creditsMult: 5,
+        fragment: true,
+        cursor: 'nucleo'
+      });
+    }
+  }
+
   centerIndex() { return Math.floor(this.rows / 2) * this.cols + Math.floor(this.cols / 2); }
 
   setCanvasSize(width, height, board = null) {
@@ -756,6 +867,13 @@ export class Game {
     this.nightmareTimer = 0;
     this.whiteUsed = false;
     this.fakeEndings = 0;
+    // Reinicia el estado del Núcleo Maestro para el nuevo ciclo.
+    this.masterCoreActive = false;
+    this.masterCorePhase = 'none';
+    this.masterCoreHp = 0;
+    this.masterCoreTimer = 0;
+    this.masterCoreStormTimer = 0;
+    this.masterCoreHoleIndex = -1;
     this.timeScale = 1;
     this.hitStopTimer = 0;
     this.spawnTimer = 0;
@@ -1063,6 +1181,70 @@ export class Game {
         if (this.bossVictoryTimer <= 0) {
           this.endCycle();
           return;
+        }
+      }
+
+      // ---------- Colapso del Núcleo Maestro ----------
+      if (this.masterCoreActive && this.screen === SCREEN.PLAYING) {
+        if (this.masterCorePhase === 'storm') {
+          // Fase 1 — La tormenta (15 s): drena 10 V/s y spawn de núcleos cada 0.35 s.
+          this.masterCoreTimer -= realDt;
+          this.voltage = Math.max(0, this.voltage - 10 * effectiveDt);
+          if (this.voltage < BALANCE.voltage.rearmBelow) this.voltageArmed = true;
+          this.masterCoreStormTimer -= effectiveDt;
+          if (this.masterCoreStormTimer <= 0 && this.masterCoreHp > 0) {
+            this.masterCoreStormTimer = 0.35; // intervalo mínimo
+            const center = this.holes[this.masterCoreHoleIndex];
+            if (center) {
+              const c = center.index % this.cols;
+              const r = Math.floor(center.index / this.cols);
+              const neighbors = [];
+              for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  if (dr === 0 && dc === 0) continue;
+                  const nr = r + dr, nc = c + dc;
+                  if (nr >= 0 && nr < this.rows && nc >= 0 && nc < this.cols) {
+                    const idx = nr * this.cols + nc;
+                    const h = this.holes[idx];
+                    if (h && h.state === HoleState.EMPTY) neighbors.push(h);
+                  }
+                }
+              }
+              if (neighbors.length) {
+                const target = neighbors[Math.floor((this.rng || Math.random)() * neighbors.length)];
+                target.spawn((this.rng || Math.random)() < 0.5 ? CoreType.CRONO : CoreType.STANDARD, 3);
+                target.telegraphTime = 0.15;
+              }
+            }
+          }
+          if (this.masterCoreTimer <= 0) {
+            this.masterCorePhase = 'collapse';
+            this.masterCoreTimer = 5; // Fase 2: colapso de 5 s
+            this.triggerShake(12);
+            this.triggerFlash(0.3);
+            this.spawnPopupAtCenter('COLAPSO — EL MÁESTRO TELETRANSPORTA', '#ff3355');
+          }
+        } else if (this.masterCorePhase === 'collapse') {
+          // Fase 2 — Colapso (últimos 5 s): teletransporte cada 0.8 s, shake intenso.
+          this.masterCoreTimer -= realDt;
+          this.masterCoreStormTimer -= effectiveDt;
+          if (this.masterCoreStormTimer <= 0) {
+            this.masterCoreStormTimer = 0.8;
+            this.teleportMaster();
+          }
+          if (this.masterCoreTimer <= 0) {
+            // Voltaje agotado → derrota del maestro y fin del ciclo.
+            this.masterCoreActive = false;
+            this.masterCorePhase = 'none';
+            this.endCycle();
+            return;
+          }
+        }
+        // Victoria: el maestro cayó (hp <= 0) → Supernova Final.
+        if (this.masterCoreHp <= 0) {
+          this.masterCoreActive = false;
+          this.masterCorePhase = 'none';
+          this.triggerSupernovaFinal();
         }
       }
 
@@ -1397,6 +1579,10 @@ export class Game {
     return !!this.boss && !this.boss.defeated && hole.index === this.boss.holeIndex;
   }
 
+  isMasterHole(hole) {
+    return this.masterCoreActive && hole && hole.index === this.masterCoreHoleIndex && hole.core === CoreType.MASTER;
+  }
+
   handlePointerHole(hole) {
     if (this.hitStopTimer > 0 || this.screen !== SCREEN.PLAYING) return;
     if (!hole || (hole.state !== HoleState.ACTIVE && hole.state !== HoleState.TELEGRAPH)) return;
@@ -1464,6 +1650,38 @@ export class Game {
       this.triggerFlash(0.3);
       this.spawnParticles(hole.x, hole.y, '#00ff66', 20, { streak: true });
       this.spawnPopup(hole.x, hole.y - 24, grew ? `VERDE · ${this.cols}×${this.rows}` : 'VERDE · TABLERO MÁXIMO', '#00ff66');
+      return;
+    }
+
+    if (hole.core === CoreType.MASTER) {
+      // Golpe al Núcleo Maestro: −5 % HP, libera una Nova parcial de una sola onda
+      // que limpia núcleos cercanos y paga su valor real.
+      this.masterCoreHp--;
+      const perfect = hole.timer < this.perfectWindow;
+      const pts = Math.round(BALANCE.core.bossHit * this.bossDamageMultiplier *
+        this.score.multiplier * (perfect ? 2 : 1) * this.scoreMultiplier * this.voltageTier);
+      this.score.score += pts;
+      this.director.registerHit(!!perfect);
+      this.playCursorHit(perfect, pan);
+      this.audio.playBossHit();
+      this.spawnPopup(hole.x, hole.y - 24, `+${pts} MÁESTRO · HP ${this.masterCoreHp}/20`, '#ffcc00');
+      this.spawnParticles(hole.x, hole.y, '#ffcc00', 18, { streak: true });
+      this.triggerShake(9);
+      this.triggerHitStop(0.05);
+      // Re-activa el hoyo del maestro para recibir más golpes.
+      hole.reset();
+      hole.state = HoleState.ACTIVE;
+      hole.core = CoreType.MASTER;
+      hole.timer = 0;
+      hole.lifetime = Number.POSITIVE_INFINITY;
+      hole.telegraphTime = 0;
+      // Nova parcial de una sola onda alrededor del maestro.
+      this.detonateNovaPartial(hole);
+      if (this.masterCoreHp <= 0) {
+        this.masterCoreActive = false;
+        this.masterCorePhase = 'none';
+        this.triggerSupernovaFinal();
+      }
       return;
     }
 
@@ -1714,6 +1932,7 @@ export class Game {
     if (core === CoreType.CRONO) return values.crono;
     if (core === CoreType.BOMB) return values.bomb;
     if (core === CoreType.WHITE) return values.white;
+    if (core === CoreType.MASTER) return values.white;
     return values.standard;
   }
 
@@ -1741,6 +1960,19 @@ export class Game {
     this.triggerHitStop(BALANCE.nova.hitStop);
   }
 
+  // Nova parcial de una sola onda alrededor del Núcleo Maestro: limpia los núcleos
+  // cercanos al maestro y paga su valor real, sin disparar las ondas restantes.
+  detonateNovaPartial(origin) {
+    const novaGain = this.novaMult * this.scoreMultiplier;
+    const base = this.score.multiplier * 1 * novaGain * this.voltageTier;
+    const reach = Math.max(120, ...this.holes.map(h => Math.hypot(h.x - origin.x, h.y - origin.y)));
+    const radius = (reach * 0.5 + 40) * this.novaRadiusMult;
+    const mk = (ring, pay, timer) => ({ origin, base: pay, pan: 0, radius, ring, timer });
+    const cleared = this.fireNovaWave(mk(1, base, 0));
+    this.novaWavesCleared += cleared;
+    this.triggerHitStop(BALANCE.nova.hitStop * 0.5);
+  }
+
   // Una onda individual: limpia los núcleos vivos de toda la tabla y paga su valor.
   // Si la onda no elimina ningún núcleo, no suma puntos (solo efecto visual/voltaje).
   fireNovaWave(wave) {
@@ -1749,9 +1981,17 @@ export class Game {
     this.holes.forEach(h => {
       const alive = h.state === HoleState.TELEGRAPH || h.state === HoleState.ACTIVE ||
         h.state === HoleState.HIT;
-      if (!alive || this.isBossHole(h) || h.core === CoreType.WHITE || h.core === CoreType.GREEN) return;
-      raw += this.novaValue(h.core);
+      if (!alive || this.isBossHole(h) || this.isMasterHole(h) || h.core === CoreType.WHITE || h.core === CoreType.GREEN || h.core === CoreType.MASTER) return;
+      const isBomb = h.core === CoreType.BOMB;
+      const voidPulse = this.novaClearsBombs || (this.loadout && Array.isArray(this.loadout.chips) && this.loadout.chips.includes('chip_void_pulse'));
+      // chip_void_pulse: Nova limpia rojos sin romper combo y paga ×1.5.
+      const mult = (isBomb && voidPulse) ? (this.novaBombMult || 1.5) : 1;
+      raw += this.novaValue(h.core) * mult;
       cleared++;
+      // No romper combo si el chip está activo y es un rojo.
+      if (isBomb && voidPulse) {
+        // No se reduce el combo.
+      }
       this.spawnParticles(h.x, h.y, cleared % 2 ? '#ffcc00' : '#ff6a00', 12, { streak: true });
       h.reset();
     });
@@ -1903,6 +2143,29 @@ export class Game {
     this.audio.playVoltageFill();
     this.triggerFlash(0.4);
     this.triggerShake(15);
+    // chip_shatter: libera onda que limpia núcleos en radio 2 celdas al derrotar jefe.
+    if (this.loadout && Array.isArray(this.loadout.chips) && this.loadout.chips.includes('chip_shatter')) {
+      const center = bossHole ? bossHole.index : this.centerIndex();
+      const c = center % this.cols;
+      const r = Math.floor(center / this.cols);
+      const cleared = [];
+      this.holes.forEach(h => {
+        const hc = h.index % this.cols;
+        const hr = Math.floor(h.index / this.cols);
+        if (Math.abs(hc - c) <= 2 && Math.abs(hr - r) <= 2 && h.index !== center) {
+          const alive = h.state === HoleState.TELEGRAPH || h.state === HoleState.ACTIVE || h.state === HoleState.HIT;
+          if (alive && h.core !== CoreType.WHITE && h.core !== CoreType.BOSS && h.core !== CoreType.MASTER) {
+            this.score.score += this.novaValue(h.core) * this.score.multiplier * this.voltageTier;
+            this.spawnParticles(h.x, h.y, '#ffcc00', 8, { streak: true });
+            h.reset();
+            cleared.push(h);
+          }
+        }
+      });
+      if (cleared.length) {
+        this.spawnPopupAtCenter(`FRAGMENTACIÓN · ${cleared.length} NÚCLEOS`, '#ffcc00');
+      }
+    }
     if (typeof this.onBossDefeatedCb === 'function') {
       this.onBossDefeatedCb({ sector: this.sector, type: this.boss.type });
     }

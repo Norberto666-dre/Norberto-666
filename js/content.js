@@ -140,7 +140,9 @@ export const CHIPS_EXTRA = [
   { id: 'nova_surge', label: 'SURGE NOVA', cost: 16000, desc: '+25% pago Nova y anillo extra' },
   { id: 'shadow_step', label: 'PASO UMBRÍO', cost: 19000, desc: '+25% ventana con combo ≥10' },
   { id: 'voltage_siphon', label: 'SIFÓN VOLTAJE', cost: 22000, desc: '+15% voltaje de todas las fuentes' },
-  { id: 'chrono_loop', label: 'BUCLE CRONO', cost: 26000, desc: '+1.5 s y +10% puntos Crono' }
+  { id: 'chrono_loop', label: 'BUCLE CRONO', cost: 26000, desc: '+1.5 s y +10% puntos Crono' },
+  { id: 'chip_void_pulse', label: 'PULSO VACÍO', cost: 50000, desc: 'Nova limpia rojos sin romper combo y paga ×1.5' },
+  { id: 'chip_shatter', label: 'FRAGMENTACIÓN', cost: 45000, desc: 'Al derrotar jefe, libera onda que limpia núcleos en radio 2 celdas' }
 ];
 
 export const CHIP_EFFECTS = {
@@ -148,7 +150,9 @@ export const CHIP_EFFECTS = {
   nova_surge: g => { g.novaMult += 0.25; g.novaExtraRing = true; },
   shadow_step: g => { g.umbralBonus += 0.25; },
   voltage_siphon: g => { g.voltageMultiplier *= 1.15; },
-  chrono_loop: g => { g.cronoBonus += 1.5; g.cronoScoreMult += 0.10; }
+  chrono_loop: g => { g.cronoBonus += 1.5; g.cronoScoreMult += 0.10; },
+  chip_void_pulse: g => { g.novaClearsBombs = true; g.novaBombMult = 1.5; },
+  chip_shatter: g => { g.bossDefeatShatter = true; }
 };
 
 export const CURSORS = [
@@ -375,7 +379,9 @@ const CHIP_ICON_MAP = {
   chip_orbit: 'orbit',
   chip_furia: 'ember',
   chip_void: 'void',
-  chip_prisma: 'prism'
+  chip_prisma: 'prism',
+  chip_void_pulse: 'void',
+  chip_shatter: 'shatter'
 };
 
 export function chipIcon(id) {
@@ -401,6 +407,7 @@ function chipShape(shape) {
     case 'ember': return `<path d="M12 2L15 7H9zM12 22L9 17H15zM2 12l5 3V9L2 12zM22 12l-5 3V9L22 12z" ${common}/>`;
     case 'void': return `<circle cx="12" cy="12" r="7" ${common} stroke-width="3"/><circle cx="12" cy="12" r="3" ${common} stroke-width="1"/>`;
     case 'prism': return `<path d="M12 2L20 12L12 22L4 12z" ${common}/><path d="M12 2V22M4 12H20" ${common} stroke-width="1"/>`;
+    case 'shatter': return `<path d="M12 2L15 8L22 9L17 14L18 21L12 18L6 21L7 14L2 9L9 8Z" ${common}/>`;
     default: return `<rect x="9" y="9" width="6" height="6" rx="2" ${common}/>`;
   }
 }

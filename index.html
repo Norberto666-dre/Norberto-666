@@ -221,6 +221,7 @@
         <button class="menu-tool" id="btn-mejoras" aria-label="Mejoras" title="Mejoras"><svg class="icon" aria-hidden="true"><use href="#i-bolt"></use></svg><span>MEJORAS</span></button>
         <button class="menu-tool" id="btn-archivo" aria-label="Archivo" title="Archivo"><svg class="icon" aria-hidden="true"><use href="#i-save"></use></svg><span>ARCHIVO</span></button>
         <button class="menu-tool" id="btn-ajustes" aria-label="Ajustes" title="Ajustes"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg><span>AJUSTES</span></button>
+        <button class="menu-tool" id="btn-modmenu" aria-label="Modmenu QA" title="Modmenu de pruebas"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg><span>MODMENU</span></button>
         <button class="menu-tool" id="btn-cambiar-usuario" aria-label="Cambiar usuario" title="Cambiar usuario"><svg class="icon" aria-hidden="true"><use href="#i-device"></use></svg><span>USUARIO</span></button>
       </div>
       <button type="button" class="btn btn-secondary install-btn hidden" id="btn-install-app">
@@ -455,8 +456,8 @@
           <div class="up-panel up-chips-main">
             <div class="up-panel-head">
               <div>
-                <h2>MÓDULOS DE CHIP (15)</h2>
-                <p>5 Chips Base desbloqueables + 10 Chips Avanzados de alto rendimiento.</p>
+                <h2>MÓDULOS DE CHIP (17)</h2>
+                <p>5 Chips Base desbloqueables + 12 Chips Avanzados de alto rendimiento.</p>
               </div>
               <div class="up-filters" role="group" aria-label="Filtrar chips">
                 <button type="button" class="up-filter selected" data-filter="ALL">TODOS (15)</button>
@@ -499,6 +500,49 @@
         <button class="btn btn-secondary hidden" id="btn-ascend-final">ASCENDER</button>
         <button class="btn btn-secondary" id="btn-final-board">VER TABLA DIARIA</button>
         <button class="btn btn-secondary" id="btn-final-menu">MENÚ</button>
+      </div>
+    </div>
+
+    <!-- Pantalla: Modmenu de pruebas (oculta por defecto; acceso reservado a QA) -->
+    <div id="screen-modmenu" class="screen hidden modmenu-screen">
+      <div class="modmenu-head">
+        <div class="settings-title">MODMENU · QA</div>
+        <p class="modmenu-sub">Saltos de prueba — no guardar progreso real</p>
+      </div>
+      <div class="modmenu-grid" role="group" aria-label="Herramientas de prueba">
+        <section class="modmenu-block">
+          <h3 class="modmenu-block-title">CICLO Y SECTOR</h3>
+          <button class="modmenu-btn" id="modmenu-btn-set-cycle-1" data-action="set-cycle-1">CICLO 1</button>
+          <button class="modmenu-btn" id="modmenu-btn-set-cycle-999" data-action="set-cycle-999">CICLO 999</button>
+          <button class="modmenu-btn" id="modmenu-btn-set-sector-5" data-action="set-sector-5">SECTOR 5</button>
+          <button class="modmenu-btn" id="modmenu-btn-force-boss" data-action="force-boss">FORZAR JEFE</button>
+        </section>
+        <section class="modmenu-block">
+          <h3 class="modmenu-block-title">ASCENSIÓN Y ESTADO</h3>
+          <button class="modmenu-btn" id="modmenu-btn-asc-nv1" data-action="asc-nv1">ASCENSIÓN NV1</button>
+          <button class="modmenu-btn" id="modmenu-btn-asc-nv3" data-action="asc-nv3">ASCENSIÓN NV3</button>
+          <button class="modmenu-btn" id="modmenu-btn-nightmare" data-action="nightmare">PESADILLA ON</button>
+          <button class="modmenu-btn" id="modmenu-btn-clear-nightmare" data-action="clear-nightmare">PESADILLA OFF</button>
+        </section>
+        <section class="modmenu-block">
+          <h3 class="modmenu-block-title">NÚCLEO MAESTRO</h3>
+          <button class="modmenu-btn btn-danger" id="modmenu-btn-start-master" data-action="start-master">INICIAR COLAPSO</button>
+          <button class="modmenu-btn btn-danger" id="modmenu-btn-spawn-master" data-action="spawn-master">SPAWNEAR MÁESTRO</button>
+        </section>
+        <section class="modmenu-block">
+          <h3 class="modmenu-block-title">ECONOMÍA Y LOADOUT</h3>
+          <button class="modmenu-btn" id="modmenu-btn-give-credits" data-action="give-credits">+10 M CRÉDITOS</button>
+          <button class="modmenu-btn" id="modmenu-btn-unlock-all" data-action="unlock-all">DESBLOQUEAR TODO</button>
+          <button class="modmenu-btn" id="modmenu-btn-full-voltage" data-action="full-voltage">VOLTAJE MÁX</button>
+        </section>
+        <section class="modmenu-block">
+          <h3 class="modmenu-block-title">NAVEGACIÓN</h3>
+          <button class="modmenu-btn" id="modmenu-btn-go-menu" data-action="go-menu">MENÚ</button>
+          <button class="modmenu-btn" id="modmenu-btn-go-prep" data-action="go-prep">PREPARACIÓN</button>
+        </section>
+      </div>
+      <div class="settings-footer">
+        <button class="btn btn-secondary" id="btn-volver-modmenu">VOLVER AL MENÚ</button>
       </div>
     </div>
 

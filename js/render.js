@@ -417,6 +417,7 @@ export class Renderer {
     if (core === 'nova') return { color: '#ffcc00', rgb: '255,204,0' };
     if (core === 'white') return { color: '#ffffff', rgb: '255,255,255' };
     if (core === 'green') return { color: '#00ff66', rgb: '0,255,102' };
+    if (core === 'master') return { color: '#ffcc00', rgb: '255,204,0' };
     if (core === 'boss') {
       const boss = this.game.boss;
       const color = boss && boss.color ? boss.color : '#ff6a00';
@@ -569,6 +570,8 @@ export class Renderer {
       ctx.stroke();
     } else if (hole.core === 'boss') {
       this.drawCoreGlyph(ctx, nr, 'boss');
+    } else if (hole.core === 'master') {
+      this.drawCoreGlyph(ctx, nr, 'master');
     } else {
       // Ojos confiados
       ctx.beginPath();
@@ -723,6 +726,21 @@ export class Renderer {
           ctx.stroke();
         }
       }
+    } else if (core === 'master') {
+      // Núcleo Maestro: engranaje gigante dorado (glifo de jefe de jefes)
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 12; i++) {
+        const a = i * Math.PI / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * size * 0.45, Math.sin(a) * size * 0.45);
+        ctx.lineTo(Math.cos(a) * size * 0.65, Math.sin(a) * size * 0.65);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.2, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (core === 'green') {
       // Triángulo creciente = núcleo verde (expansión del tablero)
       ctx.beginPath();
@@ -745,7 +763,7 @@ export class Renderer {
 
   drawHit(ctx, r, hole) {
     const t = Math.min(hole.timer / 0.25, 1);
-    const color = hole.core === 'bomb' ? '#ff0033' : hole.core === 'crono' ? '#cc00ff' : hole.core === 'green' ? '#00ff66' : '#00f3ff';
+    const color = hole.core === 'bomb' ? '#ff0033' : hole.core === 'crono' ? '#cc00ff' : hole.core === 'green' ? '#00ff66' : hole.core === 'master' ? '#ffcc00' : '#00f3ff';
     // Explosión hacia fuera
     const er = r * (0.5 + 1.5 * t);
     ctx.strokeStyle = color;

@@ -237,7 +237,8 @@ export class UI {
       guide: document.getElementById('screen-guide'),
       upgrades: document.getElementById('screen-upgrades'),
       final: document.getElementById('screen-final'),
-      leaderboard: document.getElementById('screen-leaderboard')
+      leaderboard: document.getElementById('screen-leaderboard'),
+      modmenu: document.getElementById('screen-modmenu')
     };
 
     this.hud = document.getElementById('hud');
@@ -292,7 +293,9 @@ export class UI {
       nova_surge: 'SURGE NOVA',
       shadow_step: 'PASO UMBRÍO',
       voltage_siphon: 'SIFÓN VOLTAJE',
-      chrono_loop: 'BUCLE CRONO'
+      chrono_loop: 'BUCLE CRONO',
+      chip_void_pulse: 'PULSO VACÍO',
+      chip_shatter: 'FRAGMENTACIÓN'
     };
 
     // Cargar progreso persistente. Si ya hay una cuenta activa, se usa su save.
@@ -1027,6 +1030,24 @@ export class UI {
     this.onClick('btn-archivo', () => this.showScreen('archive'));
     this.onClick('btn-volver-archive', () => this.showScreen('menu'));
     this.onClick('btn-ajustes', () => this.showScreen('settings'));
+    this.onClick('btn-modmenu', () => this.showScreen('modmenu'));
+    this.onClick('btn-volver-modmenu', () => this.showScreen('menu'));
+    // Modmenu QA
+    this.onClick('modmenu-btn-set-cycle-1', () => this.modmenuSetCycle(1));
+    this.onClick('modmenu-btn-set-cycle-999', () => this.modmenuSetCycle(999));
+    this.onClick('modmenu-btn-set-sector-5', () => this.modmenuSetSector(5));
+    this.onClick('modmenu-btn-force-boss', () => this.modmenuForceBoss());
+    this.onClick('modmenu-btn-asc-nv1', () => this.modmenuAscension(1));
+    this.onClick('modmenu-btn-asc-nv3', () => this.modmenuAscension(3));
+    this.onClick('modmenu-btn-nightmare', () => this.modmenuNightmare(true));
+    this.onClick('modmenu-btn-clear-nightmare', () => this.modmenuNightmare(false));
+    this.onClick('modmenu-btn-start-master', () => this.modmenuStartMasterCollapse());
+    this.onClick('modmenu-btn-spawn-master', () => this.modmenuSpawnMaster());
+    this.onClick('modmenu-btn-give-credits', () => this.modmenuGiveCredits());
+    this.onClick('modmenu-btn-unlock-all', () => this.modmenuUnlockAll());
+    this.onClick('modmenu-btn-full-voltage', () => this.modmenuFullVoltage());
+    this.onClick('modmenu-btn-go-menu', () => this.modmenuGoMenu());
+    this.onClick('modmenu-btn-go-prep', () => this.modmenuGoPrep());
 
     // Preparación
     this.onClick('btn-iniciar', () => this.startCycle({ sector: this.progress.sector || 1 }));
@@ -1417,6 +1438,9 @@ export class UI {
       this.screens.leaderboard.classList.add('active');
       this.renderLeaderboard();
       this.leaderboard?.syncPending?.();
+    } else if (name === 'modmenu') {
+      this.screens.modmenu.classList.remove('hidden');
+      this.screens.modmenu.classList.add('active');
     }
     if (name !== 'launcher') {
       // El botón que abrió la pantalla desaparece: devolvemos un foco válido.
@@ -1425,7 +1449,7 @@ export class UI {
         archive: 'btn-volver-archive', upgrades: 'btn-volver-upgrades',
         guide: 'btn-volver-guide',
         final: 'btn-final-accept', settings: 'btn-volver-settings',
-        leaderboard: 'btn-board-back'
+        leaderboard: 'btn-board-back', modmenu: 'btn-volver-modmenu'
       };
       requestAnimationFrame(() => {
         const screen = this.screens[name];
@@ -1483,6 +1507,73 @@ export class UI {
     `;
   }
 
+  // ---------- Modmenu QA ----------
+
+  modmenuSetCycle(cycle) {
+    this.game.run.cyclesDone = Math.max(0, cycle - 1);
+    this.game.run.nextBoss = false;
+    this.showToast(`CICLO FORZADO A ${cycle}`);
+  }
+
+  modmenuSetSector(sector) {
+    this.progress.sector = Math.max(1, sector);
+    this.showToast(`SECTOR FORZADO A ${sector}`);
+  }
+
+  modmenuForceBoss() {
+    this.game.run.nextBoss = true;
+    this.showToast('JEFE FORZADO EN EL SIGUIENTE CICLO');
+  }
+
+  modmenuAscension(nv) {
+    this.progress.ascension = Math.max(0, nv);
+    this.showToast(`ASCENSIÓN FORZADA NV ${nv}`);
+  }
+
+  modmenuNightmare(on) {
+    this.game.nightmare = !!on;
+    this.showToast(`PESADILLA ${on ? 'ON' : 'OFF'}`);
+  }
+
+  modmenuStartMasterCollapse() {
+    // Fuerza ciclo 999, sector 5, ascensión NV3 y lanza el colapso del Núcleo Maestro.
+    this.game.run.cyclesDone = 998;
+    this.progress.sector = 5;
+    this.game.ascension = 3;
+    this.game.run.nextBoss = true;
+    this.startCycle({ sector: 5, bossMode: true, ascension: 3 });
+    this.game.startMasterCoreCollapse();
+  }
+
+  modmenuSpawnMaster() {
+    this.game.startMasterCoreCollapse();
+  }
+
+  modmenuGiveCredits() {
+    this.game.credits = (this.game.credits || 0) + 10000000;
+    this.progress.credits = this.game.credits;
+    this.writeProgress(false);
+    this.showToast('+10 000 000 CRÉDITOS');
+  }
+
+  modmenuUnlockAll() {
+    const allChips = CHIPS_EXTRA.map(c => c.id);
+    const allCursors = CURSORS.map(c => c.id);
+    this.progress.unlocked = [...new Set([...(this.progress.unlocked || []), ...allChips, ...allCursors])];
+    this.progress.ownedCursors = [...new Set([...(this.progress.ownedCursors || ['pulso']), ...allCursors])];
+    this.writeProgress(false);
+    this.showToast('TODO DESBLOQUEADO');
+  }
+
+  modmenuFullVoltage() {
+    this.game.voltage = BALANCE.voltage.max;
+    this.game.voltageTier = 5;
+    this.showToast('VOLTAJE MÁXIMO');
+  }
+
+  modmenuGoMenu() { this.showScreen('menu'); }
+  modmenuGoPrep() { this.showScreen('prep'); }
+
   // ---------- Ciclo ----------
 
   startCycle(options = {}, loadoutOverride = null) {
@@ -1512,6 +1603,18 @@ export class UI {
       if (sector === 5) {
         this.unlockChip('nucleo', 'SOBRECARGA DERROTADA · NÚCLEO DESBLOQUEADO');
         this.progress.ending = true;
+      }
+      this.writeProgress(false);
+    };
+    this.game.onMasterDefeatedCb = (info) => {
+      // ×5 créditos del ciclo (ya aplicado en triggerSupernovaFinal).
+      this.showToast('OVERDRIVE COMPLETADO · ×5 CRÉDITOS DEL CICLO', 'success');
+      // Fragmento de Núcleo permanente (prestigio).
+      this.progress.fragments = (this.progress.fragments || 0) + 1;
+      // Desbloqueo del cursor nucleo si no lo tiene.
+      if (!this.progress.ownedCursors.includes('nucleo')) {
+        this.progress.ownedCursors.push('nucleo');
+        this.showToast('CURSOR NÚCLEO DESBLOQUEADO', 'success');
       }
       this.writeProgress(false);
     };
