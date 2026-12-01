@@ -148,6 +148,6 @@ Ciclo 19: tope del **85 %** de núcleos simultáneos, **núcleo verde** que expa
 - `js/content.js` — catálogo de habilidades, chips y cursores.
 - `tests/` — suite Node, servidor estático y guiones de QA.
 - `docs/INCREMENTAL_DESIGN.md` — diseño incremental, fórmulas, ritmo y QA.
-- `docs/qa/` — capturas de verificación (Ciclos 11, 13, 15, 16 y 17), incluidas `hud-antes-*.png` y `hud-despues-*.png` y las nuevas pantallas de guía, archivo y resultados.
+- `docs/qa/` — capturas de verificación (Ciclos 11, 13, 15, 16, 17 y 19), incluidas `c19-390x844.png` / `c19-320x844.png` con el tablero 9×7, `hud-antes-*.png` y `hud-despues-*.png` y las nuevas pantallas de guía, archivo y resultados.
 
 Sin IAP ni multijugador. El contenedor Android se conserva en el tag `android-webview-v1` para cuando se retome.
